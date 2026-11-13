@@ -1,47 +1,136 @@
-from core.menu import show_main_menu
-from core.ui import loading_animation, set_proxy_env
-from core.settings_manager import animations_enabled
+import importlib
+import sys
 
-def main():
-    set_proxy_env()
-    
-    if animations_enabled():
-        loading_animation("Starting Sword", 1.5)
-    
+MIN_PYTHON = (3, 10)
+
+MODULES = {
+    "1": ("modules.network", "network_menu"),
+    "2": ("modules.web", "web_menu"),
+    "3": ("modules.osint", "osint_menu"),
+    "4": ("modules.wireless", "wireless_menu"),
+    "5": ("modules.crypto", "crypto_menu"),
+    "6": ("modules.forensics", "forensics_menu"),
+    "7": ("modules.custom", "custom_menu"),
+    "8": ("modules.reports", "reports_menu"),
+    "9": ("modules.settings", "settings_menu"),
+}
+
+USAGE = """Usage: python main.py [--check | --help]
+
+  (no option)  start the interactive Sword menu
+  --check      print platform, paths and external-tool status, then exit
+  --help       show this message
+"""
+
+
+def check_environment():
+    """Fail early, with a useful message, if Python or a dependency is missing."""
+    if sys.version_info < MIN_PYTHON:
+        sys.exit("Sword needs Python %d.%d or newer (found %s)." % (MIN_PYTHON + (sys.version.split()[0],)))
+    try:
+        import rich  # noqa: F401
+    except ImportError:
+        sys.exit(
+            "Missing Python dependency 'rich'.\n"
+            "  Linux : run installers/install-linux.sh, then ./run.sh\n"
+            "  Termux: run bash install.sh  (or: pip install -r requirements.txt)"
+        )
+
+
+def print_check():
+    """Plain-text diagnostics (also useful for bug reports)."""
+    from core import paths, tools
+    from core.platform_manager import get_platform
+
+    platform = get_platform()
+    print("Sword environment check")
+    for key, value in platform.describe().items():
+        print(f"  {key:<16}: {value}")
+    layout = paths.get_layout()
+    for label, value in (("config", layout.settings_file), ("reports", layout.reports_dir),
+                         ("plugins", layout.plugins_dir), ("logs", paths.log_file())):
+        print(f"  {label:<16}: {value}")
+    print(f"  {'python':<16}: {sys.version.split()[0]} ({sys.executable})")
+    print("\nExternal tools:")
+    manager = "pkg" if platform.name == "termux" else (platform.package_manager.name if platform.package_manager else "apt")
+    tools._cli(["check", manager])
+    return 0
+
+
+def run_module(choice):
+    """Run one module menu; Ctrl+C returns to the main menu, a module bug never ends the session."""
+    from core.logger import get_logger
+    from core.ui import pause, print_error, print_warning
+
+    module_name, function_name = MODULES[choice]
+    try:
+        getattr(importlib.import_module(module_name), function_name)()
+    except KeyboardInterrupt:
+        print()
+        print_warning("Interrupted - returning to the main menu.")
+    except Exception as exc:  # deliberate last-resort guard; details go to the log
+        get_logger().exception("Unhandled error in %s", module_name)
+        print_error(f"Unexpected error in {module_name}: {exc}")
+        pause()
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ("-h", "--help"):
+        print(USAGE)
+        return 0
+    check_environment()
+
+    from core.platform_manager import PlatformError, get_platform
+    try:
+        platform = get_platform()
+    except PlatformError as exc:
+        sys.exit(f"Sword cannot run here: {exc}")
+
+    if argv and argv[0] == "--check":
+        return print_check()
+    if argv:
+        print(USAGE)
+        return 2
+
+    from core import logger, ui
+    from core.menu import show_main_menu
+    from core.settings_manager import get_settings, pop_load_warning
+
+    settings = get_settings()
+    ui.apply_theme(settings["theme"])
+    logger.configure_logging(settings["log_level"])
+    logger.get_logger().info("Sword started on %s", platform.display_name)
+    ui.set_proxy_env()
+
+    if settings["animations"]:
+        ui.loading_animation("Starting Sword", 1.5)
+    warning = pop_load_warning()
+    if warning:
+        ui.print_warning(warning)
+        ui.pause()
+
     while True:
-        choice = show_main_menu()
-        
-        if choice == "1":
-            from modules.network import network_menu
-            network_menu()
-        elif choice == "2":
-            from modules.web import web_menu
-            web_menu()
-        elif choice == "3":
-            from modules.osint import osint_menu
-            osint_menu()
-        elif choice == "4":
-            from modules.wireless import wireless_menu
-            wireless_menu()
-        elif choice == "5":
-            from modules.crypto import crypto_menu
-            crypto_menu()
-        elif choice == "6":
-            from modules.forensics import forensics_menu
-            forensics_menu()
-        elif choice == "7":
-            from modules.custom import custom_menu
-            custom_menu()
-        elif choice == "8":
-            from modules.reports import reports_menu
-            reports_menu()
-        elif choice == "9":
-            from modules.settings import settings_menu
-            settings_menu()
+        try:
+            choice = show_main_menu().strip()
+        except (KeyboardInterrupt, EOFError):
+            print("\nGoodbye.")
+            return 0
+
+        if choice in MODULES:
+            try:
+                run_module(choice)
+            except EOFError:
+                print("\nInput closed - exiting.")
+                return 0
         elif choice == "0":
-            break
+            return 0
         else:
-            input("Wrong choice. Press Enter...")
+            try:
+                input("Wrong choice. Press Enter...")
+            except (KeyboardInterrupt, EOFError):
+                print()
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

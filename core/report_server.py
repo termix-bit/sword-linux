@@ -1,25 +1,49 @@
-import secrets
-import shutil
-import subprocess
-import threading
-from pathlib import Path
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from core.paths import REPORTS_DIR
+"""Serve one HTML report to the user's browser exactly once, on loopback only.
 
-def open_html_report(report_path):
+Random port + random URL token, Host-header check, strict CSP, GET only; the server is
+always shut down (success, failure or timeout).  If no browser launcher works, a
+RuntimeError names the HTML file so the user can open it manually (it is self-contained).
+"""
+import hmac
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from core import paths
+from core.settings_manager import get_setting
+
+
+def open_html_report(report_path, platform=None, wait_seconds=None):
+    """Open *report_path* (an .html file inside the reports directory) in the browser.
+
+    Raises ValueError (bad path), RuntimeError (no working launcher; message includes the
+    file location) or TimeoutError (browser never loaded the page).
+    """
     report_path = Path(report_path).resolve(strict=True)
-    reports_root = Path(REPORTS_DIR).resolve()
-    
+    reports_root = Path(paths.reports_dir()).resolve()
+
     if not report_path.is_file() or report_path.suffix.lower() != ".html" or report_path.parent != reports_root:
         raise ValueError("Invalid HTML report path")
+
+    if platform is None:
+        from core.platform_manager import get_platform
+        platform = get_platform()
+    if wait_seconds is None:
+        wait_seconds = get_setting("browser_wait")
 
     html_data = report_path.read_bytes()
     token = secrets.token_urlsafe(32)
     served = threading.Event()
 
     class ReportHandler(BaseHTTPRequestHandler):
+        server_version = "SwordReport"
+        sys_version = ""
+
         def do_GET(self):
-            if self.path != f"/{token}":
+            port = self.server.server_address[1]
+            host_ok = self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}")
+            if not host_ok or not hmac.compare_digest(self.path, f"/{token}"):
                 self.send_error(404)
                 return
             self.send_response(200)
@@ -28,6 +52,11 @@ def open_html_report(report_path):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            )
             self.end_headers()
             self.wfile.write(html_data)
             served.set()
@@ -36,26 +65,20 @@ def open_html_report(report_path):
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), ReportHandler)
+    server.daemon_threads = True
     port = server.server_address[1]
-
-    def run_server():
-        server.serve_forever()
-
-    thread = threading.Thread(target=run_server, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-
-    opener = shutil.which("termux-open-url")
-    if not opener:
-        server.shutdown()
-        server.server_close()
-        raise RuntimeError("termux-open-url not found")
 
     url = f"http://127.0.0.1:{port}/{token}"
     try:
-        result = subprocess.run([opener, url], shell=False, capture_output=True, text=True, timeout=15)
-        if result.returncode != 0:
-            raise RuntimeError(result.stderr or "Failed to open browser")
-        if not served.wait(timeout=45):
+        result = platform.open_url(url)
+        if not result.ok:
+            raise RuntimeError(
+                f"Could not open a browser ({result.message}). "
+                f"The report is a self-contained HTML file; open it manually: {report_path}"
+            )
+        if not served.wait(timeout=wait_seconds):
             raise TimeoutError("Browser did not load HTML report")
     finally:
         server.shutdown()

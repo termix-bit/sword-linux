@@ -1,7 +1,5 @@
-import json
-import os
-from core.paths import SETTINGS_FILE
 from core.locales.fa import FA
+from core.settings_manager import get_settings
 
 EN = {
     "main_menu": "MAIN MENU",
@@ -26,14 +24,7 @@ EN = {
 }
 
 def get_current_lang():
-    if os.path.exists(SETTINGS_FILE):
-        try:
-            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-                settings = json.load(f)
-                return settings.get("language", "English")
-        except Exception:
-            pass
-    return "English"
+    return get_settings().get("language", "English")
 
 def t(key):
     lang = get_current_lang()

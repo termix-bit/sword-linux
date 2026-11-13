@@ -1,24 +1,94 @@
-import os
+import sys
 import time
-import json
-from rich.console import Console
-from rich.panel import Panel
-from rich.theme import Theme
-from rich.box import ROUNDED
 
-custom_theme = Theme({
-    "info": "cyan",
-    "warning": "yellow",
-    "error": "bold red",
-    "success": "bold green",
-    "menu_title": "bold magenta",
-    "menu_item": "bright_white",
-})
+from rich.box import ROUNDED
+from rich.console import Console
+from rich.markup import escape
+from rich.panel import Panel
+from rich.text import Text
+from rich.theme import Theme
+
+THEMES = {
+    "default": {
+        "info": "cyan", "warning": "yellow", "error": "bold red", "success": "bold green",
+        "menu_title": "bold magenta", "menu_item": "bright_white", "menu_key": "bold yellow",
+        "menu_border": "magenta", "menu_rule": "dim cyan", "logo": "bold cyan",
+        "tagline": "italic bright_black", "prompt": "bold green", "heading": "bold cyan", "note": "dim",
+    },
+    "light": {
+        "info": "blue", "warning": "dark_orange", "error": "bold red3", "success": "bold green4",
+        "menu_title": "bold purple", "menu_item": "black", "menu_key": "bold blue",
+        "menu_border": "purple", "menu_rule": "dim blue", "logo": "bold blue",
+        "tagline": "italic grey37", "prompt": "bold green4", "heading": "bold blue", "note": "grey37",
+    },
+    "mono": {
+        "info": "", "warning": "bold", "error": "bold reverse", "success": "bold",
+        "menu_title": "bold", "menu_item": "", "menu_key": "bold",
+        "menu_border": "", "menu_rule": "dim", "logo": "bold",
+        "tagline": "italic", "prompt": "bold", "heading": "bold underline", "note": "dim",
+    },
+    "high-contrast": {
+        "info": "bold bright_cyan", "warning": "bold bright_yellow", "error": "bold bright_white on red",
+        "success": "bold black on bright_green", "menu_title": "bold bright_white",
+        "menu_item": "bold bright_white", "menu_key": "bold bright_yellow", "menu_border": "bright_white",
+        "menu_rule": "bright_white", "logo": "bold bright_white", "tagline": "bright_white",
+        "prompt": "bold bright_green", "heading": "bold bright_cyan", "note": "bright_white",
+    },
+}
+
+custom_theme = Theme(THEMES["default"])
 
 console = Console(theme=custom_theme)
 
+_theme_pushed = False
+_notices_shown = set()
+
+
+def apply_theme(name):
+    """Switch the colour theme (falls back to 'default' for unknown names)."""
+    global _theme_pushed
+    styles = THEMES.get(name, THEMES["default"])
+    if _theme_pushed:
+        console.pop_theme()
+    console.push_theme(Theme(styles))
+    _theme_pushed = True
+
+
+def sanitize(text):
+    """Make untrusted text safe to show: no terminal escape sequences, no bidi spoofing.
+
+    Newlines and tabs are kept; other control characters are shown as \\xNN / \\uNNNN.
+    """
+    out = []
+    text = str(text).replace("\r\n", "\n").replace("\r", "\n")
+    for ch in text:
+        cp = ord(ch)
+        if ch in "\n\t":
+            out.append(ch)
+        elif cp < 32 or cp == 127 or 0x80 <= cp <= 0x9F or 0x202A <= cp <= 0x202E or 0x2066 <= cp <= 0x2069:
+            out.append(f"\\x{cp:02x}" if cp < 256 else f"\\u{cp:04x}")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def safe(text):
+    """Untrusted text -> markup-safe string (for use inside Rich markup / menu labels)."""
+    return escape(sanitize(text))
+
+
 def clear():
     console.clear()
+
+
+def _subtitle():
+    try:
+        from core.platform_manager import get_platform
+
+        return get_platform().subtitle
+    except (ImportError, RuntimeError):
+        return "Security Framework"
+
 
 def show_logo():
     clear()
@@ -30,11 +100,14 @@ def show_logo():
    ███████║╚███╔███╔╝╚██████╔╝██║  ██║██████╔╝
    ╚══════╝ ╚══╝╚══╝  ╚═════╝ ╚═╝  ╚═╝╚═════╝ 
     """
-    console.print(logo, style="bold cyan", justify="center")
-    console.print("[italic bright_black]Termux Security Framework[/italic bright_black]", justify="center")
+    console.print(logo, style="logo", justify="center")
+    console.print(f"[tagline]{escape(_subtitle())}[/tagline]", justify="center")
     console.print()
 
+
 def loading_animation(text="Loading", duration=1.5):
+    if not sys.stdout.isatty():
+        return
     chars = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
     end_time = time.time() + duration
     i = 0
@@ -44,53 +117,83 @@ def loading_animation(text="Loading", duration=1.5):
         i += 1
     print("\r\033[K", end="", flush=True)
 
+
 def module_loading(module_name):
     from core.settings_manager import animations_enabled
     if animations_enabled():
         loading_animation(f"Loading {module_name}", 0.6)
 
+
 def set_proxy_env():
-    from core.paths import SETTINGS_FILE
-    import os
-    import json
-    keys = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
-    for key in keys:
-        os.environ.pop(key, None)
+    """Apply the proxy from settings to the process environment (True if a proxy is active)."""
+    from core.settings_manager import apply_proxy_env
+    return apply_proxy_env()
+
+
+def print_success(msg, markup=False):
+    console.print(f"[success]✔ {msg if markup else safe(msg)}[/success]")
+
+
+def print_error(msg, markup=False):
+    console.print(f"[error]✘ {msg if markup else safe(msg)}[/error]")
+
+
+def print_warning(msg, markup=False):
+    console.print(f"[warning]⚠ {msg if markup else safe(msg)}[/warning]")
+
+
+def print_info(msg, markup=False):
+    console.print(f"[info]ℹ {msg if markup else safe(msg)}[/info]")
+
+
+def say(text="", style=None):
+    """Print untrusted/plain text exactly as given (no markup interpretation)."""
+    console.print(Text(sanitize(text), style=style or ""), soft_wrap=True, highlight=False)
+
+
+def show_output(text):
+    """Show command output safely (control sequences neutralised, no markup, no hard wrapping)."""
+    clean = sanitize(text)
+    if clean:
+        console.print(Text(clean), soft_wrap=True, highlight=False)
+
+
+def pause(message="\nPress Enter to continue..."):
     try:
-        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-            settings = json.load(f)
-        proxy = settings.get("proxy", "").strip()
-        if proxy:
-            for key in keys:
-                os.environ[key] = proxy
-            return True
-    except (OSError, ValueError, AttributeError):
+        input(message)
+    except EOFError:
         pass
-    return False
 
-def print_success(msg):
-    console.print(f"[success]✔ {msg}[/success]")
 
-def print_error(msg):
-    console.print(f"[error]✘ {msg}[/error]")
+def confirm(prompt, default=False):
+    """Ask a yes/no question; only 'y'/'yes' (or Enter with default=True) mean yes."""
+    answer = input(f"{prompt} ({'Y/n' if default else 'y/N'}): ").strip().lower()
+    if not answer:
+        return default
+    return answer in ("y", "yes")
 
-def print_warning(msg):
-    console.print(f"[warning]⚠ {msg}[/warning]")
 
-def print_info(msg):
-    console.print(f"[info]ℹ {msg}[/info]")
+def notice_once(key, message):
+    """Show a warning the first time *key* is seen in this session."""
+    if key not in _notices_shown:
+        _notices_shown.add(key)
+        print_warning(message)
+
+
+AUTHORIZATION_NOTICE = "Use these tools only on systems and networks you own or are explicitly authorized to test."
+
 
 def draw_menu(title, options, icons=None):
-    console.print(Panel.fit(f"[bold magenta]{title}[/bold magenta]", border_style="magenta", box=ROUNDED))
-    
+    console.print(Panel.fit(f"[menu_title]{title}[/menu_title]", border_style="menu_border", box=ROUNDED))
+
     if icons is None:
         icons = {}
-    
+
     for key, value in options.items():
         icon = icons.get(key, "•")
         if value.startswith("---"):
-            console.print("[dim cyan]" + "-" * 40 + "[/dim cyan]")
+            console.print("[menu_rule]" + "-" * 40 + "[/menu_rule]")
         else:
-            console.print(f"[bold yellow] [{key}] [/bold yellow] [bright_white]{icon} {value}[/bright_white]")
-    
-    console.print("[magenta]" + "═" * 45 + "[/magenta]")
+            console.print(f"[menu_key] [{key}] [/menu_key] [menu_item]{icon} {value}[/menu_item]")
+
+    console.print("[menu_border]" + "═" * 45 + "[/menu_border]")

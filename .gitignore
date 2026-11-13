@@ -18,3 +18,14 @@ WhatWeb/
 # OS
 .DS_Store
 Thumbs.db
+
+# Linux edition / tooling
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+/dist/
+/build/
+.coverage
