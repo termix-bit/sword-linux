@@ -173,6 +173,14 @@ def confirm(prompt, default=False):
     return answer in ("y", "yes")
 
 
+def tool_tag(*keys):
+    """Menu-label suffix naming tools that are not installed ('' when all are available)."""
+    from core import tools
+
+    missing = [key for key in keys if not tools.is_available(key)]
+    return f" [warning](missing: {', '.join(missing)})[/warning]" if missing else ""
+
+
 def notice_once(key, message):
     """Show a warning the first time *key* is seen in this session."""
     if key not in _notices_shown:

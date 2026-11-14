@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from core import tools
-from tests.helpers import SwordTestCase, make_fake_bin
+from tests.helpers import SwordTestCase, make_fake_bin, write_file
 
 
 class ToolRegistryTests(SwordTestCase):
@@ -66,7 +66,7 @@ class ToolRegistryTests(SwordTestCase):
     def test_home_installed_scripts_are_found(self):
         script = os.path.join(self.home, "sqlmap", "sqlmap.py")
         os.makedirs(os.path.dirname(script))
-        open(script, "w").close()
+        write_file(script)
         with mock.patch.dict(os.environ, {"PATH": "/nonexistent"}):
             self.assertEqual(tools.resolve_command("sqlmap"), [sys.executable, script])
             self.assertEqual(tools.find_tool("sqlmap"), script)

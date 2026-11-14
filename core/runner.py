@@ -24,6 +24,7 @@ def run_and_report(
     pause: bool = True,
     report_name: Optional[str] = None,
     show_failure_code: bool = True,
+    unprivileged_fallback: Optional[Sequence[str]] = None,
 ) -> Optional[executor.ExecResult]:
     """Run *argv*, print the output, record a report. Returns the result, or None if cancelled."""
     settings = get_settings()
@@ -41,9 +42,13 @@ def run_and_report(
                 ui.pause("Press Enter...")
                 return None
         elif not privilege.confirm_elevation(argv, reason):
-            ui.say("Cancelled.")
-            ui.pause("Press Enter...")
-            return None
+            if unprivileged_fallback and ui.confirm("Run without elevated privileges instead (reduced functionality)?"):
+                argv, privileged = list(unprivileged_fallback), False
+                command_text = display_command(argv)
+            else:
+                ui.say("Cancelled.")
+                ui.pause("Press Enter...")
+                return None
 
     ui.print_info(f"Running: {command_text}")
     ui.say()

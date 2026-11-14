@@ -59,6 +59,11 @@ def read_file(path):
         return handle.read()
 
 
+def write_file(path, text=""):
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
 def ok(text=""):
     return ExecResult(0, text)
 
@@ -95,6 +100,9 @@ class SwordTestCase(unittest.TestCase):
         previous = ui.console.file
         ui.console.file = self._buffer
         self.addCleanup(setattr, ui.console, "file", previous)
+        previous_width = ui.console._width
+        ui.console.width = 400  # no line wrapping in captured output
+        self.addCleanup(setattr, ui.console, "_width", previous_width)
 
     def output(self):
         return self._buffer.getvalue()
@@ -110,3 +118,29 @@ class SwordTestCase(unittest.TestCase):
 
     def scripted_input(self, *answers):
         return mock.patch("builtins.input", side_effect=list(answers))
+
+
+class RecordingExec:
+    """Patch target for core.executor.run: records argv, returns canned results."""
+
+    def __init__(self, default_output="OUTPUT\n", responses=None):
+        self.calls = []
+        self.default_output = default_output
+        self.responses = responses or {}
+
+    def __call__(self, argv, timeout=120, **kwargs):
+        self.calls.append(list(argv))
+        key = tuple(argv)
+        if key in self.responses:
+            return self.responses[key]
+        return ExecResult(0, self.default_output)
+
+    def commands(self):
+        return [" ".join(c) for c in self.calls]
+
+
+def report_files(directory):
+    try:
+        return sorted(f for f in os.listdir(directory) if f.endswith(".json"))
+    except FileNotFoundError:
+        return []
