@@ -1,4 +1,9 @@
 #!/bin/bash
+# Linux (non-Termux) guard: this script is the Termux installer.
+if ! command -v pkg >/dev/null 2>&1; then
+    echo "This is the Termux installer ('pkg' not found). On Linux run: bash installers/install-linux.sh" >&2
+    exit 1
+fi
 set -Eeuo pipefail
 
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

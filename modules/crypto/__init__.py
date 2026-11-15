@@ -1,11 +1,55 @@
-import os
-import hashlib
 import base64
-from core.ui import clear, draw_menu, print_info, print_error, module_loading
+import hashlib
+
+from core import ui
 from core.logger import save_report
+from core.ui import clear, draw_menu, module_loading, print_error, print_info
+from core.validators import validate_int_range
+
+NOTICE = ("Educational tools: MD5 and SHA-1 are broken for security use; Base64, ROT13 and XOR are encodings/toy ciphers, "
+          "not encryption. Use modern, reviewed cryptography for real protection.")
+NOT_STORED = "(content not stored in reports: it may be sensitive)"
+
+
+def hash_text(text):
+    data = text.encode()
+    return (f"MD5:    {hashlib.md5(data, usedforsecurity=False).hexdigest()}\n"  # nosec B324 - shown as a legacy demo
+            f"SHA1:   {hashlib.sha1(data, usedforsecurity=False).hexdigest()}\n"  # nosec B324
+            f"SHA256: {hashlib.sha256(data).hexdigest()}")
+
+
+def rot13(text):
+    result = ""
+    for char in text:
+        if char.isalpha() and char.isascii():
+            base = ord('a') if char.islower() else ord('A')
+            result += chr((ord(char) - base + 13) % 26 + base)
+        else:
+            result += char
+    return result
+
+
+def xor_hex(text, key):
+    """XOR the UTF-8 bytes of *text* with a single-byte key (0-255); hex output."""
+    return bytes(b ^ key for b in text.encode()).hex()
+
+
+def decode_base64(text):
+    """Strict Base64 decode; returns (text, is_binary_hex)."""
+    raw = base64.b64decode(text.strip().encode(), validate=True)
+    try:
+        return raw.decode(), False
+    except UnicodeDecodeError:
+        return raw.hex(), True
+
+
+def _save(name, command, output):
+    print_info(f"Report saved: {save_report(name, command, output)}")
+
 
 def crypto_menu():
     module_loading("Crypto Tools")
+    ui.notice_once("crypto", NOTICE)
     while True:
         clear()
         options = {
@@ -18,65 +62,45 @@ def crypto_menu():
         }
         icons = {k: "»" for k in options}
         icons["0"] = "◀"
-        
+
         draw_menu("CRYPTO TOOLS", options, icons)
         choice = input("➤ Choose: ")
 
         if choice == "1":
             text = input("Enter text: ")
-            output = f"MD5:    {hashlib.md5(text.encode()).hexdigest()}\nSHA1:   {hashlib.sha1(text.encode()).hexdigest()}\nSHA256: {hashlib.sha256(text.encode()).hexdigest()}"
-            print(f"\n[bold cyan]{output}[/bold cyan]")
-            
-            filename = save_report("Crypto_Hash", f"Hash for: {text}", output)
-            print_info(f"Report saved: {filename}")
+            output = hash_text(text)
+            ui.say("\n" + output, style="info")
+            _save("Crypto_Hash", f"Hash of {len(text)} characters (input not stored)", output)
             input("\nPress Enter...")
         elif choice == "2":
             text = input("Enter text: ")
             output = base64.b64encode(text.encode()).decode()
-            print(f"\n[bold cyan]Base64:[/bold cyan] {output}")
-            
-            filename = save_report("Crypto_Base64_Encode", f"Encode: {text}", output)
-            print_info(f"Report saved: {filename}")
+            ui.say(f"\nBase64: {output}", style="info")
+            _save("Crypto_Base64_Encode", f"Encode {len(text)} characters", NOT_STORED)
             input("\nPress Enter...")
         elif choice == "3":
             text = input("Enter Base64: ")
             try:
-                output = base64.b64decode(text.encode()).decode()
-                print(f"\n[bold cyan]Decoded:[/bold cyan] {output}")
-                
-                filename = save_report("Crypto_Base64_Decode", f"Decode: {text}", output)
-                print_info(f"Report saved: {filename}")
-            except Exception:
+                output, binary = decode_base64(text)
+                ui.say(f"\nDecoded{' (binary, shown as hex)' if binary else ''}: {output}", style="info")
+                _save("Crypto_Base64_Decode", f"Decode {len(text)} characters", NOT_STORED)
+            except ValueError:
                 print_error("Invalid Base64 string!")
             input("\nPress Enter...")
         elif choice == "4":
             text = input("Enter text: ")
-            result = ""
-            for char in text:
-                if char.isalpha():
-                    if char.islower():
-                        result += chr((ord(char) - ord('a') + 13) % 26 + ord('a'))
-                    else:
-                        result += chr((ord(char) - ord('A') + 13) % 26 + ord('A'))
-                else:
-                    result += char
-            print(f"\n[bold cyan]ROT13:[/bold cyan] {result}")
-            
-            filename = save_report("Crypto_ROT13", f"ROT13: {text}", result)
-            print_info(f"Report saved: {filename}")
+            ui.say(f"\nROT13: {rot13(text)}", style="info")
+            _save("Crypto_ROT13", f"ROT13 of {len(text)} characters", NOT_STORED)
             input("\nPress Enter...")
         elif choice == "5":
             text = input("Enter text: ")
-            key = input("Enter key (integer): ")
             try:
-                result = "".join(chr(ord(c) ^ int(key)) for c in text)
-                output = result.encode().hex()
-                print(f"\n[bold cyan]XOR Hex:[/bold cyan] {output}")
-                
-                filename = save_report("Crypto_XOR", f"XOR: {text} with key {key}", output)
-                print_info(f"Report saved: {filename}")
+                key = validate_int_range(input("Enter key (integer 0-255): "), 0, 255)
             except ValueError:
-                print_error("Key must be an integer!")
+                print_error("Key must be an integer between 0 and 255!")
+            else:
+                ui.say(f"\nXOR Hex: {xor_hex(text, key)}", style="info")
+                _save("Crypto_XOR", f"XOR of {len(text)} characters with a single-byte key", NOT_STORED)
             input("\nPress Enter...")
         elif choice == "0":
             break

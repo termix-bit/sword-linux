@@ -284,3 +284,11 @@ Bug reports, documentation improvements, and pull requests are welcome. Before s
 **Made with ❤️ for Termux**
 
 </div>
+
+---
+
+## Sword Linux Edition (beta)
+
+A Linux port lives on the `feature/linux-port` branch; the Termux edition above is unchanged. See
+[docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md). Status: beta; wireless features need validation on real hardware; use only on
+systems and networks you own or are authorized to test.

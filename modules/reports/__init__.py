@@ -1,62 +1,68 @@
-import os
 import json
-import subprocess
-import time
-from pathlib import Path
+import os
+from html import escape
+
 from rich.text import Text
-from core.ui import clear, draw_menu, print_info, print_error, print_success, module_loading, console
-from core.paths import REPORTS_DIR
+
+from core import fsutil, paths, ui
 from core.report_server import open_html_report
+from core.ui import clear, console, draw_menu, module_loading, print_error, print_info, print_success
+
 
 def get_reports():
-    if not os.path.exists(REPORTS_DIR):
-        os.makedirs(REPORTS_DIR)
-    reports = [f for f in os.listdir(REPORTS_DIR) if f.endswith(".json")]
-    return sorted(reports, reverse=True)
+    directory = fsutil.ensure_private_dir(paths.reports_dir())
+    return sorted((f for f in os.listdir(directory) if f.endswith(".json")), reverse=True)
+
 
 def delete_all_reports():
-    json_reports = [f for f in os.listdir(REPORTS_DIR) if f.endswith(".json")]
-    html_reports = [f for f in os.listdir(REPORTS_DIR) if f.endswith(".html")]
-    
-    if not json_reports and not html_reports:
+    report_dir = fsutil.ensure_private_dir(paths.reports_dir()).resolve()
+    candidates = [p for p in report_dir.iterdir() if p.suffix.lower() in (".json", ".html")]
+    if not candidates:
         print_error("No reports to delete.")
         input("Press Enter...")
         return
-        
+
     confirm = input("Are you sure you want to DELETE ALL reports (JSON & HTML)? (y/n): ")
     if confirm.lower() == "y":
-        report_dir = Path(REPORTS_DIR).resolve()
-        for path in report_dir.iterdir():
-            if path.suffix.lower() not in (".json", ".html"):
-                continue
+        for path in candidates:
             resolved = path.resolve()
-            if resolved.parent == report_dir and resolved.is_file():
+            if resolved.parent == report_dir and resolved.is_file() and not path.is_symlink():
                 resolved.unlink()
         print_success("All reports (JSON & HTML) deleted.")
     else:
         print("Cancelled.")
     input("Press Enter...")
 
+
 def delete_single_report(report_name):
-    confirm = input(f"Delete '{report_name}'? (y/n): ")
+    confirm = input(f"Delete '{ui.sanitize(report_name)}'? (y/n): ")
     if confirm.lower() == "y":
-        filepath = os.path.join(REPORTS_DIR, report_name)
-        html_path = filepath.replace(".json", ".html")
-        
-        if os.path.exists(filepath): os.remove(filepath)
-        if os.path.exists(html_path): os.remove(html_path)
-        
-        print_success(f"Report '{report_name}' deleted.")
+        try:
+            filepath = fsutil.safe_child(paths.reports_dir(), report_name)
+        except ValueError as exc:
+            print_error(f"Refusing to delete: {exc}")
+            input("Press Enter...")
+            return
+        html_path = filepath.with_suffix(".html")
+        for target in (filepath, html_path):
+            if target.exists() and target.parent == filepath.parent:
+                target.unlink()
+
+        print_success(f"Report '{ui.sanitize(report_name)}' deleted.")
     else:
         print("Cancelled.")
     input("Press Enter...")
 
+
 def generate_html(report_name, report_data):
-    from html import escape
     safe_module = escape(str(report_data.get('module', '')))
     safe_date = escape(str(report_data.get('date', '')))
     safe_command = escape(str(report_data.get('command', '')))
     safe_output = escape(str(report_data.get('output', '')))
+    safe_data_block = ""
+    if report_data.get("data") is not None:
+        details = escape(json.dumps(report_data["data"], indent=2, ensure_ascii=False)[:200000])
+        safe_data_block = f'\n        <h3>Details (structured data):</h3>\n        <div class="output">{details}</div>'
 
     html_content = f"""<!DOCTYPE html>
 <html lang="en">
@@ -82,48 +88,45 @@ def generate_html(report_name, report_data):
         </div>
         <div style="margin-bottom: 10px;"><span style="color: #bb86fc; font-weight: bold;">Command:</span> {safe_command}</div>
         <h3>Output:</h3>
-        <div class="output">{safe_output}</div>
+        <div class="output">{safe_output}</div>{safe_data_block}
     </div>
 </body>
 </html>
     """
-    html_filename = report_name.replace(".json", ".html")
-    html_filepath = os.path.join(REPORTS_DIR, html_filename)
-    
-    with open(html_filepath, "w", encoding="utf-8") as f:
-        f.write(html_content)
-        
-    return html_filepath
+    html_filename = fsutil.safe_child(paths.reports_dir(), report_name).with_suffix(".html")
+    fsutil.atomic_write_text(html_filename, html_content)
+    return str(html_filename)
+
 
 def reports_menu():
     module_loading("Reports")
     while True:
         clear()
         reports = get_reports()
-        
+
         options = {}
         icons = {}
-        
+
         if not reports:
             options["1"] = "No reports found."
             icons["1"] = "X"
         else:
             for index, report in enumerate(reports, 1):
-                options[str(index)] = report
+                options[str(index)] = ui.safe(report)
                 icons[str(index)] = "»"
-        
+
         options["D"] = "Delete ALL reports"
         icons["D"] = "X"
-        
+
         options["0"] = "Back to Main Menu"
         icons["0"] = "◀"
-        
+
         draw_menu("SAVED REPORTS", options, icons)
-        
+
         if not reports:
             input("Run a scan from any module to generate a report.\nPress Enter...")
             break
-            
+
         choice = input("➤ Choose: ").upper()
 
         if choice == "0":
@@ -132,28 +135,30 @@ def reports_menu():
             delete_all_reports()
         elif choice.isdigit() and 1 <= int(choice) <= len(reports):
             report_name = reports[int(choice) - 1]
-            report_path = os.path.join(REPORTS_DIR, report_name)
-            
+
             clear()
-            print_info(f"Viewing: {report_name}\n")
+            print_info(f"Viewing: {ui.safe(report_name)}\n")
             try:
+                report_path = fsutil.safe_child(paths.reports_dir(), report_name)
                 with open(report_path, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    
-                console.print("[bold cyan]Module:[/bold cyan]")
-                console.print(Text(str(data.get("module", ""))))
-                console.print("[bold cyan]Date:[/bold cyan]")
-                console.print(Text(str(data.get("date", ""))))
-                console.print("[bold cyan]Command:[/bold cyan]")
-                console.print(Text(str(data.get("command", ""))))
-                console.print("\n[bold green]Output:[/bold green]")
-                console.print(Text(str(data.get("output", ""))))
-                
-                print("\n[1] Open as HTML in Browser")
-                print("[2] Delete this report")
-                print("[0] Back")
+                if not isinstance(data, dict):
+                    raise ValueError("report is not a JSON object")
+
+                console.print("[heading]Module:[/heading]")
+                console.print(Text(ui.sanitize(data.get("module", ""))))
+                console.print("[heading]Date:[/heading]")
+                console.print(Text(ui.sanitize(data.get("date", ""))))
+                console.print("[heading]Command:[/heading]")
+                console.print(Text(ui.sanitize(data.get("command", ""))))
+                console.print("\n[success]Output:[/success]")
+                console.print(Text(ui.sanitize(data.get("output", ""))))
+
+                ui.say("\n[1] Open as HTML in Browser")
+                ui.say("[2] Delete this report")
+                ui.say("[0] Back")
                 action = input("➤ Choose: ")
-                
+
                 if action == "1":
                     print_info("Generating HTML and opening in browser...")
                     html_path = generate_html(report_name, data)
@@ -162,8 +167,8 @@ def reports_menu():
                     input("Press Enter...")
                 elif action == "2":
                     delete_single_report(report_name)
-                    
-            except Exception as e:
+
+            except (OSError, ValueError, RuntimeError, TimeoutError) as e:
                 print_error(f"Error reading report: {e}")
                 input("\nPress Enter...")
         else:
