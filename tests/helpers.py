@@ -96,6 +96,7 @@ class SwordTestCase(unittest.TestCase):
             os.environ.pop(key, None)
         platform_manager.set_platform(make_platform(self.platform_name))
         self.addCleanup(platform_manager.reset_platform_cache)
+        ui._notices_shown.clear()
         self._buffer = io.StringIO()
         previous = ui.console.file
         ui.console.file = self._buffer
