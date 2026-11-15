@@ -4,6 +4,7 @@ import io
 import os
 import shutil
 import stat
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -108,13 +109,28 @@ class SwordTestCase(unittest.TestCase):
     def output(self):
         return self._buffer.getvalue()
 
+    BASIC_UTILS = ("sleep", "cat", "env", "head", "tr", "yes", "touch", "true", "false", "id", "ps", "sh")
+
     @contextlib.contextmanager
     def fake_path(self, **scripts):
-        """PATH = a temp dir holding the given fake tools (+ /usr/bin:/bin for basic utilities)."""
+        """Hermetic PATH: ONLY the temp dir holding the given fake tools plus symlinks to a few basic utilities.
+
+        The interpreter's directory is redirected too (the executor appends it to PATH), so a real xdg-open,
+        traceroute, nmap, ... installed on the machine running the tests can never be found.
+        """
         directory = os.path.join(self.tmp, "bin")
+        os.makedirs(directory, exist_ok=True)
+        for util in self.BASIC_UTILS:
+            real = shutil.which(util)
+            target = os.path.join(directory, util)
+            if real and not os.path.lexists(target):
+                os.symlink(real, target)
         for name, body in scripts.items():
-            make_fake_bin(directory, name.replace("_", "-") if name.startswith("x_") else name, body)
-        with mock.patch.dict(os.environ, {"PATH": directory + os.pathsep + "/usr/bin:/bin"}):
+            target = os.path.join(directory, name)
+            if os.path.islink(target):
+                os.unlink(target)
+            make_fake_bin(directory, name, body)
+        with mock.patch.dict(os.environ, {"PATH": directory}), mock.patch.object(sys, "executable", os.path.join(directory, "python")):
             yield directory
 
     def scripted_input(self, *answers):

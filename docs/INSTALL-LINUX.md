@@ -15,7 +15,7 @@ RustScan and Maigret are never installed automatically.
 Files (XDG): config `~/.config/sword`, data/reports/plugins/wireless `~/.local/share/sword`, logs `~/.local/state/sword`.
 Overrides: `SWORD_CONFIG_DIR`, `SWORD_DATA_DIR`, `SWORD_STATE_DIR`, `SWORD_CACHE_DIR`; `SWORD_PLATFORM=linux|termux`.
 
-Root: Sword never runs as root. Root-only operations (nmap -O/-sS/-sU, hping3) ask first and run only that command through `sudo`.
+Root: on Linux Sword refuses to start as root (override: `--allow-root` / `SWORD_ALLOW_ROOT=1`, after which every command runs as root without per-command prompts; `--check` always works). Root-only operations (nmap -O/-sS/-sU, hping3) ask first and run only that command through `sudo`.
 Wireless: scanning needs NetworkManager (`nmcli`) or `iw`; monitor-mode support is only *reported*, never enabled. Wireless
 features are defensive only (no deauth, handshake capture, fake APs or credential collection).
 Termux users keep using `bash install.sh` (unchanged).

@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import asdict, dataclass
-from typing import Optional
 
 from core import fsutil, paths
 from core.validators import validate_port_spec

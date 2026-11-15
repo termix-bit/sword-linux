@@ -1,4 +1,5 @@
 import importlib
+import os
 import sys
 
 MIN_PYTHON = (3, 10)
@@ -15,10 +16,18 @@ MODULES = {
     "9": ("modules.settings", "settings_menu"),
 }
 
-USAGE = """Usage: python main.py [--check | --help]
+ROOT_REFUSAL = (
+    "Sword refuses to start as root on Linux. It only needs root for single commands (nmap -O, hping3, ...) and asks\n"
+    "sudo for exactly those, so run it as your normal user.\n"
+    "Override (not recommended): --allow-root or SWORD_ALLOW_ROOT=1. Then EVERY command runs as root and there are\n"
+    "no per-command confirmations."
+)
+
+USAGE = """Usage: python main.py [--check | --allow-root | --help]
 
   (no option)  start the interactive Sword menu
-  --check      print platform, paths and external-tool status, then exit
+  --check      print platform, paths and external-tool status, then exit (allowed as root: read-only)
+  --allow-root start even when running as root on Linux (everything then runs as root)
   --help       show this message
 """
 
@@ -74,8 +83,15 @@ def run_module(choice):
         pause()
 
 
+def running_as_root():
+    geteuid = getattr(os, "geteuid", None)
+    return bool(geteuid and geteuid() == 0)
+
+
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
+    argv = list(sys.argv[1:] if argv is None else argv)
+    allow_root = "--allow-root" in argv or os.environ.get("SWORD_ALLOW_ROOT") == "1"
+    argv = [a for a in argv if a != "--allow-root"]
     if argv and argv[0] in ("-h", "--help"):
         print(USAGE)
         return 0
@@ -89,6 +105,8 @@ def main(argv=None):
 
     if argv and argv[0] == "--check":
         return print_check()
+    if platform.name == "linux" and running_as_root() and not allow_root:
+        sys.exit(ROOT_REFUSAL)
     if argv:
         print(USAGE)
         return 2
@@ -101,6 +119,8 @@ def main(argv=None):
     ui.apply_theme(settings["theme"])
     logger.configure_logging(settings["log_level"])
     logger.get_logger().info("Sword started on %s", platform.display_name)
+    if platform.name == "linux" and running_as_root():
+        ui.print_warning("Running as root (--allow-root): every command runs as root; per-command sudo prompts are bypassed.")
     ui.set_proxy_env()
 
     if settings["animations"]:

@@ -12,7 +12,6 @@ import re
 import uuid
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
-from typing import Optional
 
 from core import fsutil, paths
 

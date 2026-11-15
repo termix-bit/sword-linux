@@ -1,5 +1,3 @@
-import ipaddress
-
 from rich.table import Table
 from rich.text import Text
 
@@ -8,7 +6,7 @@ from core.logger import save_report
 from core.platform_manager import get_platform
 from core.runner import run_and_report
 from core.ui import clear, draw_menu, module_loading, print_error, print_info, print_success, print_warning
-from core.validators import validate_ip, validate_port, validate_subnet, validate_target
+from core.validators import validate_port, validate_subnet, validate_target
 from platforms.base import NetworkInfoUnavailable
 
 from modules.network import profiles as scan_profiles
@@ -154,7 +152,10 @@ def profiles_menu():
                 ui.pause("Press Enter...")
             elif choice == "D":
                 name = input("Name of the custom profile to delete: ").strip()
-                print_success("Deleted.") if scan_profiles.delete_custom_profile(name) else print_error("No such custom profile.")
+                if scan_profiles.delete_custom_profile(name):
+                    print_success("Deleted.")
+                else:
+                    print_error("No such custom profile.")
                 ui.pause("Press Enter...")
             elif choice.isdigit() and 1 <= int(choice) <= len(profiles):
                 profile = profiles[int(choice) - 1]
