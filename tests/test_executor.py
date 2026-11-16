@@ -104,6 +104,17 @@ class ExecutorTests(SwordTestCase):
         r = executor.run(["sh", "-c", "ps -o sid= -p $$ >/dev/null 2>&1; echo ok"], new_session=False)
         self.assertEqual(r.output.strip(), "ok")
 
+    def test_fake_path_is_hermetic_host_tools_cannot_leak(self):
+        host_tool = os.path.realpath(executor.find_executable("ls") or "")
+        self.assertTrue(host_tool, "sanity: the host has ls")
+        with self.fake_path(**{"xdg-open": "echo fake"}) as directory:
+            self.assertEqual(executor.find_executable("xdg-open"), os.path.join(directory, "xdg-open"))
+            for host_only in ("ls", "traceroute", "nmap", "python3", "git", "curl"):
+                found = executor.find_executable(host_only)
+                self.assertTrue(found is None or os.path.dirname(found) == directory, (host_only, found))
+            self.assertEqual(os.environ["PATH"], directory)
+        self.assertNotEqual(os.environ.get("PATH"), directory)
+
     def test_launch_does_not_wait_for_lingering_children(self):
         t = time.time()
         r = executor.launch(["sh", "-c", "(sleep 3; echo done) & echo started"], timeout=10)

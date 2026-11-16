@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import unittest
 from unittest import mock
@@ -10,7 +12,8 @@ from tests.helpers import SwordTestCase, make_platform
 class RootGuardTests(SwordTestCase):
     def start(self, argv=(), env=None, root=True):
         with mock.patch("main.running_as_root", lambda: root), mock.patch.dict(os.environ, env or {}), \
-                mock.patch("core.menu.show_main_menu", return_value="0") as menu:
+                mock.patch("core.menu.show_main_menu", return_value="0") as menu, contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.printed = printed
             return main.main(list(argv)), menu
 
     def test_root_is_refused_on_linux(self):
@@ -30,6 +33,7 @@ class RootGuardTests(SwordTestCase):
         self.assertEqual(self.start(root=False)[0], 0)
         self.assertEqual(self.start(["--check"])[0], 0)  # read-only diagnostics are allowed as root
         self.assertEqual(self.start(["--help"])[0], 0)
+        self.assertIn("Usage: python main.py", self.printed.getvalue())  # captured, not leaked to the test runner's stdout
         self.assertEqual(self.start(["--allow-root", "--check"])[0], 0)
 
     def test_termux_is_never_blocked(self):
