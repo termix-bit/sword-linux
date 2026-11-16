@@ -3,7 +3,7 @@
 Menu entries 4 and 5 are inherited prerequisite notices only; they perform no operation.
 """
 from core import ui
-from core.logger import save_report
+from core.logger import get_logger, save_report
 from core.platform_manager import get_platform
 from core.runner import run_and_report
 from core.ui import clear, draw_menu, module_loading, print_error, print_info, print_warning
@@ -61,6 +61,7 @@ def scan_networks():
         print_error(e.message)
 
     except Exception as e:  # kept from the original: any API problem is reported, never fatal
+        get_logger().exception("termux scan failed")
         print_error(f"Error: {e}")
     input("\nPress Enter to continue...")
 
@@ -91,6 +92,7 @@ def connection_info():
         print_error(e.message)
 
     except Exception as e:  # kept from the original
+        get_logger().exception("termux connection info failed")
         print_error(f"Error: {e}")
     input("\nPress Enter to continue...")
 

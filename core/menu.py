@@ -38,6 +38,12 @@ def show_main_menu():
         "0": "Exit"
     }
 
+    try:
+        from core.platform_manager import get_platform
+        if get_platform().name == "linux":
+            options = {**{k: v for k, v in options.items() if k != "0"}, "10": "System Inspection", "0": "Exit"}
+    except (ImportError, RuntimeError):
+        pass
     console.print(Panel("[heading]MAIN MENU[/heading]", border_style="cyan", expand=False))
 
     icons = {"0": "◀"}

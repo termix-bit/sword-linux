@@ -12,7 +12,7 @@ from rich.table import Table
 from rich.text import Text
 
 from core import ui, validators
-from core.logger import save_report
+from core.logger import get_logger, save_report
 from core.platform_manager import get_platform
 from core.runner import run_and_report
 from core.ui import clear, draw_menu, module_loading, print_error, print_info, print_success, print_warning
@@ -177,8 +177,8 @@ def _ap_from_connection(backend, connection) -> AccessPoint:
         for ap in scan.aps:
             if ap.bssid == connection.bssid:
                 return ap
-    except WifiUnavailable:
-        pass
+    except WifiUnavailable as exc:  # fall back to what the connection itself reports, but leave a trace
+        get_logger().info("scan unavailable while looking up the connected AP: %s", exc)
     return AccessPoint(connection.ssid, connection.bssid, connection.channel, connection.frequency_mhz, connection.signal_dbm,
                        connection.security or parse_security("unknown"), True, connection.interface, source="connection")
 

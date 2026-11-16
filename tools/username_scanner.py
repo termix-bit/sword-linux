@@ -38,14 +38,14 @@ async def read_response(response):
     encoding = response.charset or "utf-8"
     try:
         return raw.decode(encoding, errors="replace")
-    except Exception:
-        return ""
+    except LookupError:  # unknown/odd charset label: decode as UTF-8 instead of discarding the whole page
+        return raw.decode("utf-8", errors="replace")
 
 async def is_reachable(session, url, timeout=5):
     try:
         async with session.head(url, timeout=timeout, allow_redirects=False) as resp:
             return True
-    except Exception:
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):  # unreachable site: not an error
         return False
 
 async def check_site(session, site, username):

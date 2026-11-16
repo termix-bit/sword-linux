@@ -93,7 +93,7 @@ def format_certificate(cert: dict, version: Optional[str], cipher, hostname: str
         status = "EXPIRED" if remaining < 0 else ("expires soon" if remaining < 30 else "ok")
         lines.append(f"Days remaining: {int(remaining)} ({status})")
     except (KeyError, ValueError):
-        pass
+        pass  # certificate without a parsable notAfter: omit the optional 'days remaining' line
     lines.append(f"Subject: {_name(cert.get('subject')) or 'n/a'}")
     lines.append(f"Issuer: {_name(cert.get('issuer')) or 'n/a'}")
     sans = [f"{kind}:{value}" for kind, value in cert.get("subjectAltName", ())]

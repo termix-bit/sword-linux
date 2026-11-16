@@ -106,7 +106,7 @@ def detect_distro(paths: Sequence[Path] = OS_RELEASE_PATHS) -> DistroInfo:
     for path in paths:
         try:
             text = Path(path).read_text(encoding="utf-8", errors="replace")
-        except OSError:
+        except OSError:  # try the next candidate; no file at all simply means 'unknown distribution'
             continue
         data = parse_os_release(text)
         distro_id = data.get("ID", "unknown").lower() or "unknown"

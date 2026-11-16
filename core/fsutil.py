@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import tempfile
 from pathlib import Path
@@ -14,10 +15,12 @@ def ensure_private_dir(path: PathLike, mode: int = 0o700) -> Path:
     """Create *path* (and parents) and tighten it to *mode* if we own it."""
     p = Path(path)
     p.mkdir(parents=True, exist_ok=True, mode=mode)
-    with contextlib.suppress(OSError, AttributeError):
+    try:
         st = p.stat()
         if st.st_uid == os.getuid() and (st.st_mode & 0o077):
             os.chmod(p, mode)
+    except (OSError, AttributeError) as exc:  # not fatal, but a private directory that stays open must be visible
+        logging.getLogger("sword").warning("could not restrict permissions of %s: %s", p, exc)
     return p
 
 

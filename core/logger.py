@@ -121,6 +121,6 @@ def clear_logs() -> int:
             removed += 1
         except FileNotFoundError:
             pass
-        except OSError:
-            continue
+        except OSError as exc:  # report instead of pretending the logs are gone
+            get_logger().warning("could not delete log file %s: %s", candidate, exc)
     return removed

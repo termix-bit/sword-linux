@@ -15,6 +15,7 @@ MODULES = {
     "8": ("modules.reports", "reports_menu"),
     "9": ("modules.settings", "settings_menu"),
 }
+LINUX_ONLY_MODULES = {"10": ("modules.system", "system_menu")}
 
 ROOT_REFUSAL = (
     "Sword refuses to start as root on Linux. It only needs root for single commands (nmap -O, hping3, ...) and asks\n"
@@ -66,12 +67,12 @@ def print_check():
     return 0
 
 
-def run_module(choice):
+def run_module(choice, modules=MODULES):
     """Run one module menu; Ctrl+C returns to the main menu, a module bug never ends the session."""
     from core.logger import get_logger
     from core.ui import pause, print_error, print_warning
 
-    module_name, function_name = MODULES[choice]
+    module_name, function_name = modules[choice]
     try:
         getattr(importlib.import_module(module_name), function_name)()
     except KeyboardInterrupt:
@@ -130,6 +131,10 @@ def main(argv=None):
         ui.print_warning(warning)
         ui.pause()
 
+    modules = dict(MODULES)
+    if platform.name == "linux":
+        modules.update(LINUX_ONLY_MODULES)
+
     while True:
         try:
             choice = show_main_menu().strip()
@@ -137,9 +142,9 @@ def main(argv=None):
             print("\nGoodbye.")
             return 0
 
-        if choice in MODULES:
+        if choice in modules:
             try:
-                run_module(choice)
+                run_module(choice, modules)
             except EOFError:
                 print("\nInput closed - exiting.")
                 return 0

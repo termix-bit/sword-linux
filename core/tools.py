@@ -85,6 +85,8 @@ TOOLS: tuple = (
     ToolSpec("kismet", ("kismet",), "Passive Wi-Fi monitoring (optional)", ("wireless",), "optional",
              _pk("kismet", "kismet", "kismet"), auto_install=False, root_note="Capture helpers need special privileges",
              manual="See https://www.kismetwireless.net/docs/readme/installing/"),
+    ToolSpec("systemctl", ("systemctl",), "systemd service inspection", ("system",), "optional", {}, auto_install=False,
+             manual="Part of systemd; not available on non-systemd systems"),
     ToolSpec("sudo", ("sudo",), "Per-command privilege elevation", ("network", "wireless"), "optional", {},
              auto_install=False, manual="Install sudo with your distribution's package manager"),
 )

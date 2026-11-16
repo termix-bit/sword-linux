@@ -80,7 +80,7 @@ def preset_website_audit():
         try:
             found_subs += f"{sub}.{host} has address {socket.getaddrinfo(f'{sub}.{host}', None, socket.AF_INET)[0][4][0]}\n"
         except (socket.gaierror, UnicodeError, OSError):
-            pass
+            pass  # name does not resolve = subdomain not present; that is the expected, uninteresting answer
     full_report += f"--- SUBDOMAINS ---\n{found_subs}\n\n"
     filename = save_report("Preset_WebAudit", f"Audit for {url}", full_report)
     print_success(f"\nAudit finished! Report: {filename}"); input("Press Enter...")

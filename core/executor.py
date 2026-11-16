@@ -117,7 +117,7 @@ def _signal(proc: "subprocess.Popen", sig: int, group: bool) -> None:
         else:
             proc.send_signal(sig)
     except ProcessLookupError:
-        pass
+        pass  # the process (group) already exited: exactly the state we wanted
     except PermissionError:
         with contextlib.suppress(OSError):
             proc.send_signal(sig)
