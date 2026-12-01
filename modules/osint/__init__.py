@@ -60,30 +60,30 @@ def osint_menu():
         icons["0"] = "◀"
 
         draw_menu("OSINT TOOLS", options, icons)
-        choice = input("➤ Choose: ")
+        choice = ui.ask("➤ Choose: ")
 
         try:
             if choice == "1":
-                domain = validate_domain(input("Domain (e.g. example.com): "))
+                domain = validate_domain(ui.ask("Domain (e.g. example.com): "))
                 run(["whois", domain])
             elif choice == "2":
-                domain = validate_domain(input("Domain: "))
+                domain = validate_domain(ui.ask("Domain: "))
                 run(["nslookup", domain])
             elif choice == "3":
-                ip_geolocation(validate_ip(input("IP address: ")))
-                input("\nPress Enter...")
+                ip_geolocation(validate_ip(ui.ask("IP address: ")))
+                ui.ask("\nPress Enter...")
             elif choice == "4":
-                email = input("Email: ").strip()
+                email = ui.ask("Email: ").strip()
                 if email:
                     email_breach_check(validate_email(email))
-                input("\nPress Enter...")
+                ui.ask("\nPress Enter...")
             elif choice == "5":
-                username = validate_username(input("Username: "))
+                username = validate_username(ui.ask("Username: "))
                 run([*(tools.resolve_command("maigret") or ["maigret"]), username, "--top-sites", "100", "--dns-resolver", "threaded"])
             elif choice == "0":
                 break
             else:
-                input("Wrong choice. Press Enter...")
+                ui.ask("Wrong choice. Press Enter...")
         except ValueError as e:
             print_error(f"Invalid input: {e}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")

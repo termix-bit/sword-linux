@@ -211,7 +211,7 @@ def trusted_menu(backend):
             "0": "Back",
         }
         draw_menu("TRUSTED NETWORKS", options, {k: "»" for k in options} | {"0": "◀"})
-        choice = input("➤ Choose: ").strip()
+        choice = ui.ask("➤ Choose: ").strip()
         try:
             if choice == "1":
                 list_trusted()
@@ -233,14 +233,14 @@ def trusted_menu(backend):
                     print_error("No named networks found.")
                 else:
                     ui.console.print(render.ap_table(aps, "Choose an access point", numbered=True))
-                    index = validators.validate_int_range(input("Number to trust (0 = cancel): "), 0, len(aps))
+                    index = validators.validate_int_range(ui.ask("Number to trust (0 = cancel): "), 0, len(aps))
                     if index and _confirm_trust(aps[index - 1]):
                         net = trust.trust_ap(aps[index - 1])
                         print_success(f"'{ui.safe(net.ssid)}' now has {len(net.aps)} approved access point(s).")
                 _finish()
             elif choice == "4":
-                ssid = input("SSID to remove (exact): ")
-                bssid = input("BSSID to remove (Enter = the whole network): ").strip() or None
+                ssid = ui.ask("SSID to remove (exact): ")
+                bssid = ui.ask("BSSID to remove (Enter = the whole network): ").strip() or None
                 if trust.untrust(ssid, bssid):
                     print_success("Removed.")
                 else:
@@ -256,20 +256,20 @@ def trusted_menu(backend):
             elif choice == "0":
                 return
             else:
-                input("Wrong choice. Press Enter...")
+                ui.ask("Wrong choice. Press Enter...")
         except WifiUnavailable as exc:
             _fail(exc)
         except ValueError as exc:
             print_error(f"Invalid input: {exc}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")
 
 
 def watch_flow(backend):
     ui.say("Watch mode repeats the normal Wi-Fi scan and reports changes (new/missing BSSIDs, security or channel changes, "
            "new indicators). It does not capture frames; for passive monitor-mode capture use Kismet.", style="note")
     try:
-        interval = validators.validate_int_range(input(f"Seconds between scans [30] ({watch.MIN_INTERVAL}-3600): ").strip() or "30", watch.MIN_INTERVAL, 3600)
-        count = validators.validate_int_range(input(f"Number of scans [10] (1-{watch.MAX_ITERATIONS}): ").strip() or "10", 1, watch.MAX_ITERATIONS)
+        interval = validators.validate_int_range(ui.ask(f"Seconds between scans [30] ({watch.MIN_INTERVAL}-3600): ").strip() or "30", watch.MIN_INTERVAL, 3600)
+        count = validators.validate_int_range(ui.ask(f"Number of scans [10] (1-{watch.MAX_ITERATIONS}): ").strip() or "10", 1, watch.MAX_ITERATIONS)
     except ValueError as exc:
         print_error(f"Invalid input: {exc}")
         _finish("Press Enter...")
@@ -301,13 +301,13 @@ def kismet_menu():
             ui.say(f"Kismet found: {path} {kismet.version()}".strip(), style="success")
         else:
             ui.say(f"Kismet is not installed. {get_platform().install_hint('kismet')}", style="warning")
-        choice = input("➤ Choose: ").strip()
+        choice = ui.ask("➤ Choose: ").strip()
         try:
             if choice == "1":
                 ui.say("\n" + kismet.GUIDANCE)
                 _finish()
             elif choice == "2":
-                aps = kismet.read_kismet_log(input("Path to the .kismet file: ").strip())
+                aps = kismet.read_kismet_log(ui.ask("Path to the .kismet file: ").strip())
                 if not aps:
                     print_error("The log contains no Wi-Fi access points.")
                 else:
@@ -321,10 +321,10 @@ def kismet_menu():
             elif choice == "0":
                 return
             else:
-                input("Wrong choice. Press Enter...")
+                ui.ask("Wrong choice. Press Enter...")
         except ValueError as exc:
             print_error(f"Invalid input: {exc}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")
 
 
 def wireless_menu(backend=None):
@@ -343,17 +343,18 @@ def wireless_menu(backend=None):
             "6": "Trusted Networks (your approved baseline)",
             "7": "Watch Mode (repeated observation)" + cap_tag(caps.scan),
             "8": "Kismet (optional passive monitoring)" + ui.tool_tag("kismet"),
+            "9": "Bluetooth (adapter, devices, diagnostics)",
             "0": "Back to Main Menu",
         }
         icons = {k: "»" for k in options}
         icons["0"] = "◀"
         draw_menu("WIRELESS TOOLS", options, icons)
-        choice = input("➤ Choose: ").strip()
+        choice = ui.ask("➤ Choose: ").strip()
 
         needs_scan = {"1": caps.scan, "2": caps.connection, "5": caps.scan, "7": caps.scan}
         if choice in needs_scan and not needs_scan[choice].available:
             print_error(f"Not available: {needs_scan[choice].reason}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")
             continue
         if choice == "1":
             scan_networks(backend)
@@ -371,7 +372,11 @@ def wireless_menu(backend=None):
             watch_flow(backend)
         elif choice == "8":
             kismet_menu()
+        elif choice == "9":
+            from modules.wireless.bluetooth_menu import bluetooth_menu
+
+            bluetooth_menu()
         elif choice == "0":
             break
         else:
-            input("Wrong choice. Press Enter...")
+            ui.ask("Wrong choice. Press Enter...")

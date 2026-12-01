@@ -138,7 +138,7 @@ def _single_edit(a: str, b: str):
     if a == b or abs(len(a) - len(b)) > 1:
         return None
     if len(a) == len(b):
-        diffs = [(x, y) for x, y in zip(a, b) if x != y]
+        diffs = [(x, y) for x, y in zip(a, b, strict=True) if x != y]
         return diffs[0] if len(diffs) == 1 else None
     short, long_ = (a, b) if len(a) < len(b) else (b, a)
     i = 0

@@ -51,10 +51,10 @@ def custom_menu():
         print_warning(PLUGIN_WARNING)
 
         if not scripts:
-            input(f"Create a .py file inside {plugins_dir()} to see it here.\nPress Enter...")
+            ui.ask(f"Create a .py file inside {plugins_dir()} to see it here.\nPress Enter...")
             break
 
-        choice = input("➤ Choose: ")
+        choice = ui.ask("➤ Choose: ")
 
         if choice == "0":
             break
@@ -67,7 +67,7 @@ def custom_menu():
             result = run_plugin(script_name)
             if result is None:
                 print_error("Invalid plugin path!")
-                input("Press Enter...")
+                ui.ask("Press Enter...")
                 continue
             ui.show_output(result.output)
             if result.timed_out:
@@ -79,6 +79,6 @@ def custom_menu():
             elif result.returncode != 0:
                 print_error(f"Script exited with code {result.returncode}")
             print_info(f"Report saved: {save_report('Custom_Script', f'Script: {script_name}', result.output)}")
-            input("\nPress Enter to continue...")
+            ui.ask("\nPress Enter to continue...")
         else:
-            input("Wrong choice. Press Enter...")
+            ui.ask("Wrong choice. Press Enter...")

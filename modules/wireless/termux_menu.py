@@ -24,13 +24,13 @@ def scan_networks():
             print_error(f"API Error: {data['error']}")
             print_warning("Make sure GPS/Location is ON.")
 
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
             return
 
         if not isinstance(data, list):
             print_error("Unexpected output from Termux API.")
 
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
             return
 
         if len(data) == 0:
@@ -63,7 +63,7 @@ def scan_networks():
     except Exception as e:  # kept from the original: any API problem is reported, never fatal
         get_logger().exception("termux scan failed")
         print_error(f"Error: {e}")
-    input("\nPress Enter to continue...")
+    ui.ask("\nPress Enter to continue...")
 
 
 def connection_info():
@@ -73,7 +73,7 @@ def connection_info():
 
         if isinstance(info, dict) and "error" in info:
             print_error(f"Error: {info['error']}")
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
             return
 
         ssid = info.get('SSID') or info.get('ssid') or 'Unknown'
@@ -94,7 +94,7 @@ def connection_info():
     except Exception as e:  # kept from the original
         get_logger().exception("termux connection info failed")
         print_error(f"Error: {e}")
-    input("\nPress Enter to continue...")
+    ui.ask("\nPress Enter to continue...")
 
 
 def scan_local_network():
@@ -104,7 +104,7 @@ def scan_local_network():
     except NetworkInfoUnavailable as e:
         message = str(e)
         print_error(message if message.startswith(("Error", "Not connected")) else f"Error: {message}")
-        input("Press Enter...")
+        ui.ask("Press Enter...")
         return
     subnet = info.scan_target()
     print_info(f"Your subnet is {subnet}. Scanning with nmap...")
@@ -120,7 +120,7 @@ def wireless_menu():
     ui.say("  2. 'Termux:API' app must have LOCATION permission.")
     ui.say("  3. The 'Termux:API' app must be installed from F-Droid.\n")
     print_info("If you see 'Hidden' or 'Unknown', check the above settings.")
-    input("Press Enter to continue to the menu...")
+    ui.ask("Press Enter to continue to the menu...")
 
     while True:
         clear()
@@ -138,7 +138,7 @@ def wireless_menu():
 
         draw_menu("WIRELESS TOOLS", options, icons)
 
-        choice = input("➤ Choose: ")
+        choice = ui.ask("➤ Choose: ")
 
         if choice == "1":
             scan_networks()
@@ -149,12 +149,12 @@ def wireless_menu():
         elif choice == "4":
             print_warning("Monitor Mode requires ROOT.")
 
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
         elif choice == "5":
             print_warning("Deauth Attack requires Monitor Mode and ROOT.")
 
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
         elif choice == "0":
             break
         else:
-            input("Wrong choice. Press Enter...")
+            ui.ask("Wrong choice. Press Enter...")

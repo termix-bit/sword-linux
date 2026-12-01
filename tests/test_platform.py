@@ -1,7 +1,6 @@
-import os
+import operator
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from core import paths, platform_manager as pm
 from tests.helpers import SwordTestCase, make_platform
@@ -140,7 +139,7 @@ class PathTests(SwordTestCase):
         self.assertEqual(paths.REPORTS_DIR, str(paths.reports_dir()))
         self.assertTrue(paths.SQLMAP_PATH.endswith("sqlmap/sqlmap.py"))
         with self.assertRaises(AttributeError):
-            paths.NOPE
+            operator.attrgetter("NOPE")(paths)
 
 
 if __name__ == "__main__":

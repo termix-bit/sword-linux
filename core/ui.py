@@ -1,6 +1,7 @@
 import sys
 import time
 
+from core import i18n
 from rich.box import ROUNDED
 from rich.console import Console
 from rich.markup import escape
@@ -87,7 +88,7 @@ def _subtitle():
 
         return get_platform().subtitle
     except (ImportError, RuntimeError):
-        return "Security Framework"
+        return i18n.t("Security Framework")
 
 
 def show_logo():
@@ -101,13 +102,14 @@ def show_logo():
    ╚══════╝ ╚══╝╚══╝  ╚═════╝ ╚═╝  ╚═╝╚═════╝ 
     """
     console.print(logo, style="logo", justify="center")
-    console.print(f"[tagline]{escape(_subtitle())}[/tagline]", justify="center")
+    console.print(f"[tagline]{escape(i18n.t(_subtitle()))}[/tagline]", justify="center")
     console.print()
 
 
 def loading_animation(text="Loading", duration=1.5):
     if not sys.stdout.isatty():
         return
+    text = i18n.t(text)
     chars = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
     end_time = time.time() + duration
     i = 0
@@ -121,7 +123,7 @@ def loading_animation(text="Loading", duration=1.5):
 def module_loading(module_name):
     from core.settings_manager import animations_enabled
     if animations_enabled():
-        loading_animation(f"Loading {module_name}", 0.6)
+        loading_animation(i18n.t("Loading {module}", module=module_name), 0.6)
 
 
 def set_proxy_env():
@@ -131,24 +133,29 @@ def set_proxy_env():
 
 
 def print_success(msg, markup=False):
-    console.print(f"[success]✔ {msg if markup else safe(msg)}[/success]")
+    console.print(f"[success]✔ {i18n.t(msg) if markup else safe(i18n.t(msg))}[/success]")
 
 
 def print_error(msg, markup=False):
-    console.print(f"[error]✘ {msg if markup else safe(msg)}[/error]")
+    console.print(f"[error]✘ {i18n.t(msg) if markup else safe(i18n.t(msg))}[/error]")
 
 
 def print_warning(msg, markup=False):
-    console.print(f"[warning]⚠ {msg if markup else safe(msg)}[/warning]")
+    console.print(f"[warning]⚠ {i18n.t(msg) if markup else safe(i18n.t(msg))}[/warning]")
 
 
 def print_info(msg, markup=False):
-    console.print(f"[info]ℹ {msg if markup else safe(msg)}[/info]")
+    console.print(f"[info]ℹ {i18n.t(msg) if markup else safe(i18n.t(msg))}[/info]")
+
+
+def ask(prompt):
+    """Prompt the user with a localized question (uses builtins.input, so tests can script it)."""
+    return input(i18n.t(prompt))
 
 
 def say(text="", style=None):
     """Print untrusted/plain text exactly as given (no markup interpretation)."""
-    console.print(Text(sanitize(text), style=style or ""), soft_wrap=True, highlight=False)
+    console.print(Text(sanitize(i18n.t(text)), style=style or ""), soft_wrap=True, highlight=False)
 
 
 def show_output(text):
@@ -160,14 +167,14 @@ def show_output(text):
 
 def pause(message="\nPress Enter to continue..."):
     try:
-        input(message)
+        input(i18n.t(message))
     except EOFError:
         pass
 
 
 def confirm(prompt, default=False):
     """Ask a yes/no question; only 'y'/'yes' (or Enter with default=True) mean yes."""
-    answer = input(f"{prompt} ({'Y/n' if default else 'y/N'}): ").strip().lower()
+    answer = input(f"{i18n.t(prompt)} ({i18n.t('Y/n') if default else i18n.t('y/N')}): ").strip().lower()
     if not answer:
         return default
     return answer in ("y", "yes")
@@ -192,16 +199,17 @@ AUTHORIZATION_NOTICE = "Use these tools only on systems and networks you own or 
 
 
 def draw_menu(title, options, icons=None):
-    console.print(Panel.fit(f"[menu_title]{title}[/menu_title]", border_style="menu_border", box=ROUNDED))
+    console.print(Panel.fit(f"[menu_title]{i18n.t(title)}[/menu_title]", border_style="menu_border", box=ROUNDED))
 
     if icons is None:
         icons = {}
 
     for key, value in options.items():
         icon = icons.get(key, "•")
-        if value.startswith("---"):
+        label = i18n.t(value)
+        if label.startswith("---"):
             console.print("[menu_rule]" + "-" * 40 + "[/menu_rule]")
         else:
-            console.print(f"[menu_key] [{key}] [/menu_key] [menu_item]{icon} {value}[/menu_item]")
+            console.print(f"[menu_key] [{key}] [/menu_key] [menu_item]{icon} {label}[/menu_item]")
 
     console.print("[menu_border]" + "═" * 45 + "[/menu_border]")

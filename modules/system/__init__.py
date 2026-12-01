@@ -7,7 +7,6 @@ from rich.text import Text
 
 from core import tools, ui
 from core.logger import save_report
-from core.platform_manager import get_platform
 from core.runner import run_and_report
 from core.ui import clear, draw_menu, module_loading, print_error, print_info, print_warning
 from modules.system import hostinfo
@@ -90,7 +89,7 @@ def system_menu():
         options = {"1": "Listening Sockets & Owning Processes", "2": "Top Processes (memory)", "3": "systemd Services" + ui.tool_tag("systemctl"),
                    "4": "Quick Hardening Check", "0": "Back to Main Menu"}
         draw_menu("SYSTEM INSPECTION", options, {k: "»" for k in options} | {"0": "◀"})
-        choice = input("➤ Choose: ")
+        choice = ui.ask("➤ Choose: ")
         if choice == "1":
             show_sockets()
         elif choice == "2":
@@ -102,6 +101,6 @@ def system_menu():
         elif choice == "0":
             break
         else:
-            input("Wrong choice. Press Enter...")
+            ui.ask("Wrong choice. Press Enter...")
             continue
         ui.pause()

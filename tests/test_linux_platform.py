@@ -1,11 +1,9 @@
 import os
 import unittest
 
-from core.executor import ExecResult
-from platforms import linux as lp
-from platforms.base import NetworkInfo, NetworkInfoUnavailable, OpenResult
+from platforms.base import NetworkInfo, NetworkInfoUnavailable
 from tests import fixtures as fx
-from tests.helpers import FakeRunner, SwordTestCase, fail, make_fake_bin, make_platform, ok, read_file
+from tests.helpers import FakeRunner, SwordTestCase, fail, make_platform, ok, read_file
 
 IP = "/usr/sbin/ip"
 
@@ -146,10 +144,10 @@ class TermuxPlatformTests(SwordTestCase):
                     from unittest import mock
                     from core import executor
                     real = executor.run
-                    with mock.patch("platforms.termux_wifi.executor.run", lambda a, timeout=10, **k: real(a, timeout=1)):
+                    with mock.patch("platforms.termux_wifi.executor.run", lambda a, timeout=10, _real=real, **k: _real(a, timeout=1)):
                         from platforms.termux_wifi import TermuxWifiBackend
                         with self.assertRaises(Exception) as ctx:
-                            TermuxWifiBackend(runner=lambda a, timeout=10, **k: real(a, timeout=1)).connection_raw()
+                            TermuxWifiBackend(runner=lambda a, timeout=10, _real=real, **k: _real(a, timeout=1)).connection_raw()
                         self.assertIn(expected, str(ctx.exception))
                     continue
                 with self.assertRaises(NetworkInfoUnavailable) as ctx:

@@ -9,7 +9,7 @@ from core.ui import clear, draw_menu, module_loading, print_error, print_info, p
 from core.validators import validate_port, validate_subnet, validate_target
 from platforms.base import NetworkInfoUnavailable
 
-from modules.network import profiles as scan_profiles
+from modules.network import diagnostics, profiles as scan_profiles
 
 LARGE_RANGE = 65536  # addresses; ask before scanning anything bigger than a /16
 
@@ -109,14 +109,14 @@ def aggressive_scan(ip):
 
 def prompt_profile():
     """Interactive creation of a custom scan profile."""
-    name = input("Profile name: ").strip()
-    description = input("Description (optional): ").strip()
-    scan_type = input(f"Scan type {scan_profiles.SCAN_TYPES} [connect]: ").strip() or "connect"
-    ports = input("Ports (fast, top100, top1000, all, or e.g. 22,80,8000-8100) [top1000]: ").strip() or "top1000"
-    timing = validators.validate_int_range(input("Timing 0-5 [3]: ").strip() or "3", 0, 5)
+    name = ui.ask("Profile name: ").strip()
+    description = ui.ask("Description (optional): ").strip()
+    scan_type = ui.ask(f"Scan type {scan_profiles.SCAN_TYPES} [connect]: ").strip() or "connect"
+    ports = ui.ask("Ports (fast, top100, top1000, all, or e.g. 22,80,8000-8100) [top1000]: ").strip() or "top1000"
+    timing = validators.validate_int_range(ui.ask("Timing 0-5 [3]: ").strip() or "3", 0, 5)
 
     def yes(question):
-        return input(f"{question} (y/N): ").strip().lower() in ("y", "yes")
+        return ui.ask(f"{question} (y/N): ").strip().lower() in ("y", "yes")
 
     profile = scan_profiles.ScanProfile(
         name=name, description=description, scan_type=scan_type, ports=ports, timing=timing,
@@ -126,6 +126,35 @@ def prompt_profile():
     ).validate()
     scan_profiles.add_custom_profile(profile)
     print_success(f"Profile '{profile.name}' saved.")
+
+
+def diagnostics_flow():
+    host = validate_target(ui.ask("Host to test against [example.com]: ").strip() or "example.com")
+    port = validate_port(ui.ask("TCP port [443]: ").strip() or "443")
+    print_info(f"Sends one ping to your gateway, one DNS query and one TCP connection to {host}:{port}. Nothing is changed.")
+    checks = diagnostics.run_diagnostics(get_platform(), host, int(port))
+    styles = {diagnostics.PASS: "success", diagnostics.FAIL: "error", diagnostics.WARN: "warning",
+              diagnostics.SKIP: "note", diagnostics.UNAVAILABLE: "note"}
+    lines = []
+    for note in diagnostics.environment_notes():
+        ui.say(f"Note: {note}", style="warning")
+        lines.append(f"Note: {note}")
+    for check in checks:
+        text = f"[{check.status}] {check.name}: {check.detail}"
+        ui.say(text, style=styles[check.status])
+        lines.append(text)
+        for extra in check.lines:
+            ui.say(f"       {extra}", style="note")
+            lines.append(f"       {extra}")
+        if check.advice:
+            ui.say(f"       {check.advice}", style="note")
+            lines.append(f"       {check.advice}")
+    summary = diagnostics.verdict(checks)
+    ui.say("\n" + summary, style="heading")
+    lines += ["", summary]
+    command = f"connectivity diagnostics ({host}:{port})"
+    print_success(f"Report saved: {save_report('Network_Diagnostics', command, ui.sanitize(chr(10).join(lines)))}")
+    ui.pause()
 
 
 def profiles_menu():
@@ -143,7 +172,7 @@ def profiles_menu():
         draw_menu("SCAN PROFILES (nmap)", options, icons)
         for problem in problems:
             print_warning(problem)
-        choice = input("➤ Choose: ").strip().upper()
+        choice = ui.ask("➤ Choose: ").strip().upper()
         try:
             if choice == "0":
                 return
@@ -151,7 +180,7 @@ def profiles_menu():
                 prompt_profile()
                 ui.pause("Press Enter...")
             elif choice == "D":
-                name = input("Name of the custom profile to delete: ").strip()
+                name = ui.ask("Name of the custom profile to delete: ").strip()
                 if scan_profiles.delete_custom_profile(name):
                     print_success("Deleted.")
                 else:
@@ -160,11 +189,11 @@ def profiles_menu():
             elif choice.isdigit() and 1 <= int(choice) <= len(profiles):
                 profile = profiles[int(choice) - 1]
                 if profile.scan_type == "ping":
-                    target = validate_subnet(input("Network (e.g. 192.168.1.0/24): "))
+                    target = validate_subnet(ui.ask("Network (e.g. 192.168.1.0/24): "))
                     if not confirm_range(target):
                         continue
                 else:
-                    target = validate_target(input("IP or hostname: "))
+                    target = validate_target(ui.ask("IP or hostname: "))
                 if not confirm_target(target):
                     continue
                 argv = scan_profiles.build_nmap_args(profile, target)
@@ -173,10 +202,10 @@ def profiles_menu():
                 else:
                     run(argv)
             else:
-                input("Wrong choice. Press Enter...")
+                ui.ask("Wrong choice. Press Enter...")
         except ValueError as e:
             print_error(f"Invalid input: {e}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")
 
 
 def network_menu():
@@ -206,6 +235,7 @@ def network_menu():
         ]
         if platform.name == "linux":
             extras.append(("interfaces", "Network Interfaces & Routes" + ui.tool_tag("ip")))
+            extras.append(("diagnostics", "Connectivity Diagnostics (route, gateway, DNS, TCP)"))
         extras.append(("profiles", "Scan Profiles (built-in & custom)" + nmap))
         extra_keys = {}
         for index, (key, label) in enumerate(extras, 12):
@@ -216,65 +246,67 @@ def network_menu():
         icons["0"] = "◀"
 
         draw_menu("NETWORK TOOLS", options, icons)
-        choice = input("➤ Choose: ")
+        choice = ui.ask("➤ Choose: ")
 
         try:
             if choice == "1":
-                net = validate_subnet(input("Network (e.g. 192.168.1.0/24): "))
+                net = validate_subnet(ui.ask("Network (e.g. 192.168.1.0/24): "))
                 if confirm_range(net):
                     run(["nmap", "-sn", net])
             elif choice == "2":
-                ip = validate_target(input("IP or hostname: "))
+                ip = validate_target(ui.ask("IP or hostname: "))
                 if confirm_target(ip):
                     run(["nmap", "-sV", ip])
             elif choice == "3":
-                ip = validate_target(input("IP or hostname: "))
+                ip = validate_target(ui.ask("IP or hostname: "))
                 if confirm_target(ip):
                     aggressive_scan(ip)
             elif choice == "4":
-                ip = validate_target(input("IP or hostname: "))
+                ip = validate_target(ui.ask("IP or hostname: "))
                 if confirm_target(ip):
                     run_with_warning(["nmap", "-p-", ip], "Full port scan requires ROOT.", unprivileged_fallback=["nmap", "-p-", ip])
             elif choice == "5":
-                ip = validate_target(input("IP or hostname: "))
+                ip = validate_target(ui.ask("IP or hostname: "))
                 if confirm_target(ip):
                     run_with_warning(["nmap", "-O", ip], "OS Detection requires ROOT.")
             elif choice == "6":
-                target = validate_target(input("IP or domain: "))
+                target = validate_target(ui.ask("IP or domain: "))
                 run(["ping", "-c", "4", target])
             elif choice == "7":
-                target = validate_target(input("IP or domain: "))
+                target = validate_target(ui.ask("IP or domain: "))
                 run(traceroute_command(target))
             elif choice == "8":
                 my_ip()
             elif choice == "9":
-                domain = validate_target(input("Domain: "))
+                domain = validate_target(ui.ask("Domain: "))
                 run(["dig", domain, "+short"])
             elif choice == "10":
-                ip = validate_target(input("Target IP: "))
-                port = validate_port(input("Port: "))
+                ip = validate_target(ui.ask("Target IP: "))
+                port = validate_port(ui.ask("Port: "))
                 if confirm_target(ip):
                     run_with_warning(["hping3", "-S", "-p", port, "-c", "5", ip], "hping3 requires ROOT.")
             elif choice == "11":
-                ip = validate_target(input("IP or hostname: "))
+                ip = validate_target(ui.ask("IP or hostname: "))
                 if confirm_target(ip):
                     run(["rustscan", "-a", ip])
             elif extra_keys.get(choice) == "udp":
-                ip = validate_target(input("IP or hostname: "))
+                ip = validate_target(ui.ask("IP or hostname: "))
                 if confirm_target(ip):
                     run_with_warning(["nmap", "-sU", "--top-ports", "100", ip], "UDP scanning requires ROOT (raw sockets).")
             elif extra_keys.get(choice) == "whois":
-                run(["whois", validate_target(input("Domain or IP: "))])
+                run(["whois", validate_target(ui.ask("Domain or IP: "))])
             elif extra_keys.get(choice) == "nslookup":
-                run(["nslookup", validate_target(input("Domain or IP: "))])
+                run(["nslookup", validate_target(ui.ask("Domain or IP: "))])
             elif extra_keys.get(choice) == "interfaces":
                 interfaces_view()
+            elif extra_keys.get(choice) == "diagnostics":
+                diagnostics_flow()
             elif extra_keys.get(choice) == "profiles":
                 profiles_menu()
             elif choice == "0":
                 break
             else:
-                input("Wrong choice. Press Enter...")
+                ui.ask("Wrong choice. Press Enter...")
         except ValueError as e:
             print_error(f"Invalid input: {e}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")

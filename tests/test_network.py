@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest import mock
 
-from core import paths, privilege
+from core import paths
 from core.executor import ExecResult
 from modules import network
 from modules.network import profiles as sp
@@ -329,7 +329,6 @@ class ScanProfileTests(SwordTestCase):
                    "3", "192.168.1.5", "",                                                         # run Default
                    "1", "192.168.1.0/24", "",                                                      # ping sweep
                    "0"]
-        platform = platform_manager.get_platform()
         with mock.patch("core.executor.run", exec_), self.scripted_input(*answers):
             network.profiles_menu()
         self.assertEqual(exec_.calls, [["nmap", "-sT", "-p", "80,443", "--open", "-T4", "192.168.1.5"],

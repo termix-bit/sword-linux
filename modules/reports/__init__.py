@@ -19,10 +19,10 @@ def delete_all_reports():
     candidates = [p for p in report_dir.iterdir() if p.suffix.lower() in (".json", ".html")]
     if not candidates:
         print_error("No reports to delete.")
-        input("Press Enter...")
+        ui.ask("Press Enter...")
         return
 
-    confirm = input("Are you sure you want to DELETE ALL reports (JSON & HTML)? (y/n): ")
+    confirm = ui.ask("Are you sure you want to DELETE ALL reports (JSON & HTML)? (y/n): ")
     if confirm.lower() == "y":
         for path in candidates:
             resolved = path.resolve()
@@ -31,17 +31,17 @@ def delete_all_reports():
         print_success("All reports (JSON & HTML) deleted.")
     else:
         print("Cancelled.")
-    input("Press Enter...")
+    ui.ask("Press Enter...")
 
 
 def delete_single_report(report_name):
-    confirm = input(f"Delete '{ui.sanitize(report_name)}'? (y/n): ")
+    confirm = ui.ask(f"Delete '{ui.sanitize(report_name)}'? (y/n): ")
     if confirm.lower() == "y":
         try:
             filepath = fsutil.safe_child(paths.reports_dir(), report_name)
         except ValueError as exc:
             print_error(f"Refusing to delete: {exc}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")
             return
         html_path = filepath.with_suffix(".html")
         for target in (filepath, html_path):
@@ -51,7 +51,7 @@ def delete_single_report(report_name):
         print_success(f"Report '{ui.sanitize(report_name)}' deleted.")
     else:
         print("Cancelled.")
-    input("Press Enter...")
+    ui.ask("Press Enter...")
 
 
 def generate_html(report_name, report_data):
@@ -124,10 +124,10 @@ def reports_menu():
         draw_menu("SAVED REPORTS", options, icons)
 
         if not reports:
-            input("Run a scan from any module to generate a report.\nPress Enter...")
+            ui.ask("Run a scan from any module to generate a report.\nPress Enter...")
             break
 
-        choice = input("➤ Choose: ").upper()
+        choice = ui.ask("➤ Choose: ").upper()
 
         if choice == "0":
             break
@@ -157,19 +157,19 @@ def reports_menu():
                 ui.say("\n[1] Open as HTML in Browser")
                 ui.say("[2] Delete this report")
                 ui.say("[0] Back")
-                action = input("➤ Choose: ")
+                action = ui.ask("➤ Choose: ")
 
                 if action == "1":
                     print_info("Generating HTML and opening in browser...")
                     html_path = generate_html(report_name, data)
                     open_html_report(html_path)
                     print_success("HTML Report opened!")
-                    input("Press Enter...")
+                    ui.ask("Press Enter...")
                 elif action == "2":
                     delete_single_report(report_name)
 
             except (OSError, ValueError, RuntimeError, TimeoutError) as e:
                 print_error(f"Error reading report: {e}")
-                input("\nPress Enter...")
+                ui.ask("\nPress Enter...")
         else:
-            input("Wrong choice. Press Enter...")
+            ui.ask("Wrong choice. Press Enter...")

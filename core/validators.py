@@ -245,3 +245,24 @@ def mask_proxy_url(value: str) -> str:
         return parsed._replace(netloc=netloc).geturl()
     except ValueError:
         return "***"
+
+
+def validate_directory(value) -> str:
+    """Existing directory -> absolute resolved path. Raises ValueError (never OSError)."""
+    try:
+        path = Path(value).expanduser().resolve(strict=True)
+        if not path.is_dir():
+            raise ValueError("Not a directory")
+        if not os.access(path, os.R_OK | os.X_OK):
+            raise ValueError("Directory is not readable")
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(f"Cannot use path: {exc.__class__.__name__}") from None
+    return str(path)
+
+
+def validate_name(value: str, maxlen: int = 50) -> str:
+    """Simple identifier for files we create (letters, digits, '.', '_', '-')."""
+    value = (value or "").strip()
+    if not value or len(value) > maxlen or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", value) or ".." in value:
+        raise ValueError(f"Name: 1-{maxlen} characters: letters, digits, '.', '_' or '-' (not starting with a symbol)")
+    return value

@@ -68,7 +68,7 @@ def parse_nmcli_wifi_list(text: str, fields=NMCLI_FIELDS_FULL, interface: str = 
         values = split_terse(line)
         if len(values) < len(fields):
             continue
-        row = dict(zip(fields, values))
+        row = dict(zip(fields, values, strict=False))  # extra columns are ignored by design
         try:
             bssid = normalize_bssid(row.get("BSSID", ""))
         except ValueError:

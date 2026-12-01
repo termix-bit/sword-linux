@@ -43,7 +43,7 @@ async def read_response(response):
 
 async def is_reachable(session, url, timeout=5):
     try:
-        async with session.head(url, timeout=timeout, allow_redirects=False) as resp:
+        async with session.head(url, timeout=timeout, allow_redirects=False) as _resp:
             return True
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):  # unreachable site: not an error
         return False
@@ -96,7 +96,7 @@ async def scan_username(username):
     if not all_sites:
         return
     
-    print(f"\n[*] Step 1: Checking which sites are reachable from your network...")
+    print("\n[*] Step 1: Checking which sites are reachable from your network...")
     reachable_sites = []
     
     connector = aiohttp.TCPConnector(limit=20)
@@ -114,7 +114,7 @@ async def scan_username(username):
         
         results = await asyncio.gather(*check_tasks)
         
-        for site, is_up in zip(all_sites, results):
+        for site, is_up in zip(all_sites, results, strict=True):
             if is_up:
                 reachable_sites.append(site)
         

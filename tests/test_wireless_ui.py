@@ -1,4 +1,3 @@
-import glob
 import json
 import os
 import re
@@ -8,9 +7,8 @@ from datetime import datetime
 from unittest import mock
 
 from core import paths, platform_manager
-from core.executor import ExecResult
 from modules import wireless
-from modules.wireless import detect, history, kismet, linux_menu, trust, watch
+from modules.wireless import history, kismet, linux_menu, trust, watch
 from platforms.wifi import (AccessPoint, Capability, ScanResult, WifiBackend, WifiCapabilities, WifiConnection, WifiInterface,
                             WifiRadioDisabled, WifiUnavailable, parse_security)
 from tests.helpers import RecordingExec, SwordTestCase, make_platform, read_file, report_files, write_file

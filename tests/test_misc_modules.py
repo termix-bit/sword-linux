@@ -6,10 +6,9 @@ import unittest
 from unittest import mock
 
 from core import paths, platform_manager, settings_manager as sm
-from core.executor import ExecResult
 from modules import crypto, custom, forensics, reports, settings
 from platforms.base import OpenResult
-from tests.helpers import RecordingExec, SwordTestCase, make_platform, read_file, report_files, write_file
+from tests.helpers import RecordingExec, SwordTestCase, read_file, report_files, write_file
 
 
 class CryptoTests(SwordTestCase):
@@ -211,7 +210,7 @@ class ReportsTests(SwordTestCase):
         self.assertIn("&lt;img", html)
 
     def test_view_delete_and_delete_all(self):
-        a, b = self.make("A"), self.make("B")
+        self.make("A"), self.make("B")
         self.menu("1", "2", "y", "", "D", "y", "")
         self.assertEqual(report_files(paths.reports_dir()), [])
         self.assertIn("deleted", self.output())
@@ -242,7 +241,7 @@ class ReportsTests(SwordTestCase):
         self.assertTrue(os.path.exists(outside))
 
     def test_view_sanitizes_and_opens_html_through_platform(self):
-        name = self.make("Mod[/x]", "\x1b[2J[red]boom")
+        self.make("Mod[/x]", "\x1b[2J[red]boom")
         opened = []
         with mock.patch.object(reports, "open_html_report", lambda p: opened.append(p)), self.scripted_input("1", "1", "", "0"):
             reports.reports_menu()

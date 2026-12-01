@@ -37,7 +37,7 @@ def run_and_report(
         if platform.name == "termux":  # original flow: no way to elevate, warn and let the user decide
             ui.print_warning(reason or "This operation requires root.")
             ui.say("If your device is not rooted, this will fail.\n")
-            if input("Continue? (y/n): ").lower() != "y":
+            if ui.ask("Continue? (y/n): ").lower() != "y":
                 ui.say("Cancelled.")
                 ui.pause("Press Enter...")
                 return None

@@ -62,7 +62,7 @@ def dns_records(domain):
 
 
 def ssl_check():
-    raw = input("Domain or URL: ").strip()
+    raw = ui.ask("Domain or URL: ").strip()
     if raw:
         parsed = urlsplit(validate_url(raw))
         hostname, port = parsed.hostname, parsed.port or 443
@@ -73,7 +73,7 @@ def ssl_check():
         ui.say("\n" + ssl_result, style="info")
         filename = save_report("Web_SSL", f"SSL Check for {hostname}", ssl_result)
         print_info(f"Report saved: {filename}")
-    input("\nPress Enter...")
+    ui.ask("\nPress Enter...")
 
 
 def web_menu():
@@ -95,39 +95,39 @@ def web_menu():
         icons["0"] = "◀"
 
         draw_menu("WEB TOOLS", options, icons)
-        choice = input("➤ Choose: ")
+        choice = ui.ask("➤ Choose: ")
 
         try:
             if choice == "1":
-                url = validate_url(input("Target URL: "))
+                url = validate_url(ui.ask("Target URL: "))
                 if confirm_url(url, intrusive=True):
                     run(tool_argv("sqlmap", "-u", url, "--batch", "--dbs"))
             elif choice == "2":
-                url = validate_url(input("Target URL: "))
+                url = validate_url(ui.ask("Target URL: "))
                 default = checks.default_wordlist()
-                wordlist = input(f"Wordlist path{f' [{default}]' if default else ''}: ").strip() or (default or "")
+                wordlist = ui.ask(f"Wordlist path{f' [{default}]' if default else ''}: ").strip() or (default or "")
                 wordlist = checks.validate_wordlist(wordlist)
                 if confirm_url(url, intrusive=True):
                     run(tool_argv("ffuf", "-u", f"{url.rstrip('/')}/FUZZ", "-w", wordlist))
             elif choice == "3":
-                url = validate_url(input("Target URL: "))
+                url = validate_url(ui.ask("Target URL: "))
                 if confirm_url(url):
                     run(tool_argv("whatweb", url))
             elif choice == "4":
-                domain = validate_target(input("Domain: "))
+                domain = validate_target(ui.ask("Domain: "))
                 run(["nslookup", "-type=ns", domain])
             elif choice == "5":
-                url = validate_url(input("Target URL: "))
+                url = validate_url(ui.ask("Target URL: "))
                 if confirm_url(url):
                     header_scan(url)
             elif choice == "6":
                 ssl_check()
             elif choice == "7":
-                dns_records(validate_target(input("Domain: ")))
+                dns_records(validate_target(ui.ask("Domain: ")))
             elif choice == "0":
                 break
             else:
-                input("Wrong choice. Press Enter...")
+                ui.ask("Wrong choice. Press Enter...")
         except ValueError as e:
             print_error(f"Invalid input: {e}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")

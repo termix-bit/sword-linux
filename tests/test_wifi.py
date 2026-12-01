@@ -1,7 +1,6 @@
 import os
 import unittest
 
-from core.executor import ExecResult
 from platforms import linux_wifi as lw
 from platforms import wifi
 from platforms.wifi import WifiUnavailable

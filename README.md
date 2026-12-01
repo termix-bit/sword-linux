@@ -2,14 +2,14 @@
 
 # ⚔️ Sword
 
-### Modular Security Toolkit for Termux
+### Modular Security Toolkit for Termux & Linux (beta)
 
-[![Python](https://img.shields.io/badge/Python-3.14%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/Platform-Termux%20%7C%20Android-000000?logo=android&logoColor=white)](https://termux.dev/)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Platform](https://img.shields.io/badge/Platform-Termux%20%7C%20Linux-000000?logo=linux&logoColor=white)](docs/INSTALL-LINUX.md)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/Status-Beta-orange.svg)](#beta-status)
 
-**Sword** is a modular, menu-driven security toolkit for **Termux on Android**. Written in Python and using [Rich](https://github.com/Textualize/rich) for its terminal interface, Sword brings network utilities, web assessment helpers, OSINT lookups, wireless information, basic cryptography demonstrations, forensics commands, custom Python scripts, and report management into one interface.
+**Sword** is a modular, menu-driven security toolkit for **Termux on Android** and, on the `feature/linux-port` branch, for **desktop Linux (beta)**. Written in Python and using [Rich](https://github.com/Textualize/rich) for its terminal interface, Sword brings network utilities, web assessment helpers, OSINT lookups, wireless information, basic cryptography demonstrations, forensics commands, custom Python scripts, and report management into one interface. The Termux edition and its `install.sh` are unchanged; the Linux edition has its own installer, documentation, and extra modules (System Inspection and Bluetooth).
 
 [Features](#features) · [Requirements](#requirements) · [Installation](#installation) · [Usage](#usage) · [Security](#security--legal-use) · [Screenshots](#screenshots)
 
@@ -51,6 +51,15 @@ The Settings module includes the following preset workflows:
 
 ## Requirements
 
+### Linux edition (beta)
+
+- **Python:** 3.10 or newer with `venv` support; the installer checks this and creates an isolated `.venv`.
+- **Distributions:** Debian/Ubuntu (`apt`), Fedora (`dnf`) and Arch (`pacman`) are supported by the installer; other distributions need Python and the external tools installed manually.
+- **Terminal:** any UTF-8 terminal. Persian text is stored correctly but RTL shaping depends on the terminal; see [Languages (Linux)](#languages-linux).
+- **Full instructions:** [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md).
+
+### Termux edition
+
 - **Android:** 8.0 or later, as targeted by this project.
 - **Terminal:** [Termux](https://f-droid.org/packages/com.termux/). Use the F-Droid build; avoid the outdated Google Play build.
 - **Python:** 3.14 or later is the project's stated target. The installer installs Termux's `python` package but does not enforce the version; verify it with `python --version` before launching Sword.
@@ -63,6 +72,20 @@ For Wi-Fi scanning, Android may require Location permission for Termux:API and L
 ---
 
 ## Installation
+
+### Linux (beta)
+
+From a clone of this repository (replace `<repo-url>` with the repository URL you were given):
+
+```bash
+git clone <repo-url> sword && cd sword && git checkout feature/linux-port
+bash installers/install-linux.sh     # prompts before installing system packages with sudo
+./run.sh                             # launch; ./run.sh --check prints diagnostics
+```
+
+The installer creates `.venv` in the checkout, installs `requirements.txt` with pip (never `sudo pip`), and reports missing external tools. It never enables Bluetooth/Wi-Fi radios or changes network settings. Use `--no-system-packages` on a machine where you manage packages yourself, and `--check-only` for a read-only report. Details: [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md).
+
+### Termux
 
 Open Termux and run the following commands:
 
@@ -125,7 +148,7 @@ After installing an optional tool, verify that its executable is available in Te
 
 ## Usage
 
-1. Start Sword with `python main.py`.
+1. Start Sword with `python main.py` on Termux, or `./run.sh` on Linux.
 2. Choose a module from the main menu.
 3. Enter the target, URL, username, network, or file path requested by that module.
 4. Review the command output and any error messages.
@@ -169,6 +192,8 @@ Sword is intended for education and authorized security testing. Use it only aga
 ### Root access
 
 Many basic features can run without root. Some operations may require a rooted device or additional privileges, depending on the device and scan mode. Examples include **hping3 raw-packet operations**, **Nmap OS detection (`-O`)**, and certain full-port or packet-level operations. Features marked as root-required may fail on non-rooted devices or restricted Android builds.
+
+**Linux:** Sword refuses to start as root unless `--allow-root` or `SWORD_ALLOW_ROOT=1` is set (that makes every command run as root with no per-command prompts; `--check` always works). Privileged operations normally ask for confirmation and run only that one command through `sudo`. Bluetooth and System Inspection are read-only and need no root.
 
 ### Proxy and VPN
 
@@ -292,3 +317,22 @@ Bug reports, documentation improvements, and pull requests are welcome. Before s
 A Linux port lives on the `feature/linux-port` branch; the Termux edition above is unchanged. See
 [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md). Status: beta; wireless features need validation on real hardware; use only on
 systems and networks you own or are authorized to test.
+
+### Languages (Linux)
+
+Menus, prompts, messages and reports are localized through `core/i18n.py`. English is the default; choose
+**Settings → Change Language → Persian** to switch to فارسی. The choice is saved in the settings file and survives
+restarts. Translations live in `core/locales/fa.py`; an untranslated string always falls back to English.
+
+Persian is stored in logical (unreversed) order so letter joining works. Display of right-to-left text depends on the
+**terminal**: use a UTF-8 locale and a font with Persian glyphs. Terminals without bidi support show the words in the
+correct order but left-aligned; Rich tables and borders are not re-laid-out for RTL, and mixed LTR tokens (URLs, MAC
+addresses, commands) keep their own direction. Sword never injects bidi control characters into user text.
+
+### Bluetooth (Linux)
+
+**Wireless → Bluetooth** adds read-only adapter information, an explicitly started nearby-device scan, paired/trusted
+device listing and diagnostics (hardware, BlueZ, `bluetoothd`, `bluetoothctl`, blocked adapters). It uses
+`bluetoothctl` from BlueZ through `core.executor`; no root is needed for information or diagnostics. Sword never pairs,
+connects, spoofs, jams, enables services or changes radio state. Without hardware, diagnostics report `UNAVAILABLE`
+instead of failing; see [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md#bluetooth) for packages and usage.

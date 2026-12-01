@@ -1,3 +1,4 @@
+from core import i18n
 from core.ui import show_logo, draw_menu, console
 from rich.markup import escape
 from rich.panel import Panel
@@ -16,7 +17,7 @@ def _platform_footer():
         missing = [s.key for s in tools.all_status(manager) if s.group == "recommended" and not s.available]
         text = f"{platform.display_name} | pkg: {manager} | {'root' if platform.is_root() else 'user'}"
         if missing:
-            text += f" | {len(missing)} recommended tool(s) missing - see Settings > Platform & Tool Status"
+            text += " | " + i18n.t("{count} recommended tool(s) missing - see Settings > Platform & Tool Status", count=len(missing))
         return f"[note]{escape(text)}[/note]"
     except (ImportError, RuntimeError, OSError):
         return ""
@@ -44,7 +45,7 @@ def show_main_menu():
             options = {**{k: v for k, v in options.items() if k != "0"}, "10": "System Inspection", "0": "Exit"}
     except (ImportError, RuntimeError):
         pass
-    console.print(Panel("[heading]MAIN MENU[/heading]", border_style="cyan", expand=False))
+    console.print(Panel(f"[heading]{i18n.t('MAIN MENU')}[/heading]", border_style="cyan", expand=False))
 
     icons = {"0": "◀"}
     draw_menu("SELECT AN OPTION", options, icons)
@@ -52,4 +53,4 @@ def show_main_menu():
     if footer:
         console.print(footer)
 
-    return console.input("\n[prompt]➤ Choose: [/prompt]")
+    return console.input("\n[prompt]" + i18n.t("➤ Choose: ") + "[/prompt]")

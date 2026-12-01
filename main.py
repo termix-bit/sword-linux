@@ -2,6 +2,8 @@ import importlib
 import os
 import sys
 
+from core.i18n import t
+
 MIN_PYTHON = (3, 10)
 
 MODULES = {
@@ -36,15 +38,16 @@ USAGE = """Usage: python main.py [--check | --allow-root | --help]
 def check_environment():
     """Fail early, with a useful message, if Python or a dependency is missing."""
     if sys.version_info < MIN_PYTHON:
-        sys.exit("Sword needs Python %d.%d or newer (found %s)." % (MIN_PYTHON + (sys.version.split()[0],)))
+        sys.exit(t("Sword needs Python {need} or newer (found {found}).").format(
+            need="%d.%d" % MIN_PYTHON, found=sys.version.split()[0]))
     try:
         import rich  # noqa: F401
     except ImportError:
-        sys.exit(
+        sys.exit(t(
             "Missing Python dependency 'rich'.\n"
             "  Linux : run installers/install-linux.sh, then ./run.sh\n"
             "  Termux: run bash install.sh  (or: pip install -r requirements.txt)"
-        )
+        ))
 
 
 def print_check():
@@ -53,7 +56,7 @@ def print_check():
     from core.platform_manager import get_platform
 
     platform = get_platform()
-    print("Sword environment check")
+    print(t("Sword environment check"))
     for key, value in platform.describe().items():
         print(f"  {key:<16}: {value}")
     layout = paths.get_layout()
@@ -61,7 +64,7 @@ def print_check():
                          ("plugins", layout.plugins_dir), ("logs", paths.log_file())):
         print(f"  {label:<16}: {value}")
     print(f"  {'python':<16}: {sys.version.split()[0]} ({sys.executable})")
-    print("\nExternal tools:")
+    print("\n" + t("External tools:"))
     manager = "pkg" if platform.name == "termux" else (platform.package_manager.name if platform.package_manager else "apt")
     tools._cli(["check", manager])
     return 0
@@ -77,10 +80,10 @@ def run_module(choice, modules=MODULES):
         getattr(importlib.import_module(module_name), function_name)()
     except KeyboardInterrupt:
         print()
-        print_warning("Interrupted - returning to the main menu.")
+        print_warning(t("Interrupted - returning to the main menu."))
     except Exception as exc:  # deliberate last-resort guard; details go to the log
         get_logger().exception("Unhandled error in %s", module_name)
-        print_error(f"Unexpected error in {module_name}: {exc}")
+        print_error(t("Unexpected error in {module}: {error}", module=module_name, error=exc))
         pause()
 
 
@@ -94,7 +97,7 @@ def main(argv=None):
     allow_root = "--allow-root" in argv or os.environ.get("SWORD_ALLOW_ROOT") == "1"
     argv = [a for a in argv if a != "--allow-root"]
     if argv and argv[0] in ("-h", "--help"):
-        print(USAGE)
+        print(t(USAGE))
         return 0
     check_environment()
 
@@ -102,14 +105,14 @@ def main(argv=None):
     try:
         platform = get_platform()
     except PlatformError as exc:
-        sys.exit(f"Sword cannot run here: {exc}")
+        sys.exit(t("Sword cannot run here: {error}", error=exc))
 
     if argv and argv[0] == "--check":
         return print_check()
     if platform.name == "linux" and running_as_root() and not allow_root:
-        sys.exit(ROOT_REFUSAL)
+        sys.exit(t(ROOT_REFUSAL))
     if argv:
-        print(USAGE)
+        print(t(USAGE))
         return 2
 
     from core import logger, ui
@@ -121,14 +124,14 @@ def main(argv=None):
     logger.configure_logging(settings["log_level"])
     logger.get_logger().info("Sword started on %s", platform.display_name)
     if platform.name == "linux" and running_as_root():
-        ui.print_warning("Running as root (--allow-root): every command runs as root; per-command sudo prompts are bypassed.")
+        ui.print_warning(t("Running as root (--allow-root): every command runs as root; per-command sudo prompts are bypassed."))
     ui.set_proxy_env()
 
     if settings["animations"]:
-        ui.loading_animation("Starting Sword", 1.5)
+        ui.loading_animation(t("Starting Sword"), 1.5)
     warning = pop_load_warning()
     if warning:
-        ui.print_warning(warning)
+        ui.print_warning(t(warning))
         ui.pause()
 
     modules = dict(MODULES)
@@ -139,20 +142,20 @@ def main(argv=None):
         try:
             choice = show_main_menu().strip()
         except (KeyboardInterrupt, EOFError):
-            print("\nGoodbye.")
+            print("\n" + t("Goodbye."))
             return 0
 
         if choice in modules:
             try:
                 run_module(choice, modules)
             except EOFError:
-                print("\nInput closed - exiting.")
+                print("\n" + t("Input closed - exiting."))
                 return 0
         elif choice == "0":
             return 0
         else:
             try:
-                input("Wrong choice. Press Enter...")
+                ui.ask("Wrong choice. Press Enter...")
             except (KeyboardInterrupt, EOFError):
                 print()
 

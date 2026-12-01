@@ -3,12 +3,11 @@ import unittest
 from unittest import mock
 
 import main
-from core import paths, platform_manager, ui
+from core import paths
 from core.menu import show_main_menu
-from core.executor import ExecResult
 from modules import system
 from modules.system import hostinfo
-from tests.helpers import RecordingExec, SwordTestCase, make_platform, report_files, write_file
+from tests.helpers import RecordingExec, SwordTestCase, report_files, write_file
 
 TCP = """  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
    0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 12345 1 0000000000000000 100 0 0 10 0

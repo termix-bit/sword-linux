@@ -105,18 +105,18 @@ def forensics_menu():
         icons["0"] = "◀"
 
         draw_menu("FORENSICS TOOLS", options, icons)
-        choice = input("➤ Choose: ")
+        choice = ui.ask("➤ Choose: ")
 
         try:
             if choice == "1":
-                filepath = validate_file_path(input("Enter full path to file: "))
+                filepath = validate_file_path(ui.ask("Enter full path to file: "))
                 if tools.is_available("file"):
                     run(["file", "--", filepath])
                 else:
                     print_info("'file' is not installed; using built-in signature check.")
                     _builtin_report("type", f"builtin identify {filepath}", f"{filepath}: {identify_builtin(filepath)}")
             elif choice == "2":
-                filepath = validate_file_path(input("Enter full path to file: "))
+                filepath = validate_file_path(ui.ask("Enter full path to file: "))
                 if tools.is_available("strings"):
                     run(["strings", "-n", "6", "--", filepath])
                 else:
@@ -125,10 +125,10 @@ def forensics_menu():
                     _builtin_report("strings", f"builtin strings -n 6 {filepath}",
                                     "\n".join(lines) + ("\n[output truncated]" if truncated else ""))
             elif choice == "3":
-                filepath = validate_file_path(input("Enter full path to file: "))
+                filepath = validate_file_path(ui.ask("Enter full path to file: "))
                 run(["exiftool", "--", filepath])
             elif choice == "4":
-                filepath = validate_file_path(input("Enter full path to file: "))
+                filepath = validate_file_path(ui.ask("Enter full path to file: "))
                 if tools.is_available("xxd"):
                     run(["xxd", "-l", str(HEX_BYTES), filepath])
                 else:
@@ -137,12 +137,12 @@ def forensics_menu():
                         data = handle.read(HEX_BYTES)
                     _builtin_report("hex", f"builtin hexdump -n {HEX_BYTES} {filepath}", hexdump(data))
             elif choice == "5":
-                filepath = validate_file_path(input("Enter full path to file: "))
+                filepath = validate_file_path(ui.ask("Enter full path to file: "))
                 _builtin_report("validate", f"validate {filepath}", validate_info(filepath))
             elif choice == "0":
                 break
             else:
-                input("Wrong choice. Press Enter...")
+                ui.ask("Wrong choice. Press Enter...")
         except (ValueError, OSError) as e:
             print_error(f"Invalid file: {e}")
-            input("Press Enter...")
+            ui.ask("Press Enter...")

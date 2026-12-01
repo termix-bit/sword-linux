@@ -20,6 +20,8 @@ WhatWeb/
 Thumbs.db
 
 # Linux edition / tooling
+# Developer handoff notes contain local paths: never publish them by accident.
+HANDOFF.md
 .venv/
 venv/
 .pytest_cache/

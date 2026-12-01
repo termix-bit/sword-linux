@@ -64,45 +64,45 @@ def crypto_menu():
         icons["0"] = "◀"
 
         draw_menu("CRYPTO TOOLS", options, icons)
-        choice = input("➤ Choose: ")
+        choice = ui.ask("➤ Choose: ")
 
         if choice == "1":
-            text = input("Enter text: ")
+            text = ui.ask("Enter text: ")
             output = hash_text(text)
             ui.say("\n" + output, style="info")
             _save("Crypto_Hash", f"Hash of {len(text)} characters (input not stored)", output)
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
         elif choice == "2":
-            text = input("Enter text: ")
+            text = ui.ask("Enter text: ")
             output = base64.b64encode(text.encode()).decode()
             ui.say(f"\nBase64: {output}", style="info")
             _save("Crypto_Base64_Encode", f"Encode {len(text)} characters", NOT_STORED)
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
         elif choice == "3":
-            text = input("Enter Base64: ")
+            text = ui.ask("Enter Base64: ")
             try:
                 output, binary = decode_base64(text)
                 ui.say(f"\nDecoded{' (binary, shown as hex)' if binary else ''}: {output}", style="info")
                 _save("Crypto_Base64_Decode", f"Decode {len(text)} characters", NOT_STORED)
             except ValueError:
                 print_error("Invalid Base64 string!")
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
         elif choice == "4":
-            text = input("Enter text: ")
+            text = ui.ask("Enter text: ")
             ui.say(f"\nROT13: {rot13(text)}", style="info")
             _save("Crypto_ROT13", f"ROT13 of {len(text)} characters", NOT_STORED)
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
         elif choice == "5":
-            text = input("Enter text: ")
+            text = ui.ask("Enter text: ")
             try:
-                key = validate_int_range(input("Enter key (integer 0-255): "), 0, 255)
+                key = validate_int_range(ui.ask("Enter key (integer 0-255): "), 0, 255)
             except ValueError:
                 print_error("Key must be an integer between 0 and 255!")
             else:
                 ui.say(f"\nXOR Hex: {xor_hex(text, key)}", style="info")
                 _save("Crypto_XOR", f"XOR of {len(text)} characters with a single-byte key", NOT_STORED)
-            input("\nPress Enter...")
+            ui.ask("\nPress Enter...")
         elif choice == "0":
             break
         else:
-            input("Wrong choice. Press Enter...")
+            ui.ask("Wrong choice. Press Enter...")

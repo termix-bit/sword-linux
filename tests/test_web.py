@@ -1,21 +1,18 @@
 import json
 import os
-import shutil
 import socket
 import ssl
-import subprocess
 import sys
-import tempfile
 import threading
 import unittest
 from unittest import mock
 
-from core import paths, platform_manager
+from core import paths
 from core.executor import ExecResult
 from modules import web
 from modules.web import checks
 from tests import tlsfixture
-from tests.helpers import RecordingExec, SwordTestCase, make_fake_bin, read_file, report_files, write_file
+from tests.helpers import RecordingExec, SwordTestCase, read_file, report_files, write_file
 
 HEADERS_OK = ("HTTP/2 200 \r\nserver: nginx\r\nstrict-transport-security: max-age=63072000\r\n"
               "x-content-type-options: nosniff\r\ncontent-type: text/html\r\n\r\n")
