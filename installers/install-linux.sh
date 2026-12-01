@@ -131,7 +131,13 @@ if [ "$CHECK_ONLY" -eq 0 ] && [ "$SYSTEM_PACKAGES" -eq 1 ]; then
                 for pkg in $RECOMMENDED; do pm_install "$pkg" >/dev/null 2>&1 || FAILED_PACKAGES+=("$pkg"); done
             fi
             if [ "$WITH_BLUETOOTH" -eq 1 ]; then
-                pm_install $BLUETOOTH >/dev/null 2>&1 || FAILED_PACKAGES+=("$BLUETOOTH")
+                # BLUETOOTH is a space-separated package list; pass each name as its
+                # own argument (array expansion is quoted, so ShellCheck stays quiet).
+                BT_PACKAGES=()
+                if [ -n "$BLUETOOTH" ]; then read -r -a BT_PACKAGES <<< "$BLUETOOTH"; fi
+                for pkg in "${BT_PACKAGES[@]}"; do
+                    pm_install "$pkg" >/dev/null 2>&1 || FAILED_PACKAGES+=("$pkg")
+                done
             fi
             if [ -n "$OPTIONAL" ]; then
                 for pkg in $OPTIONAL; do pm_install "$pkg" >/dev/null 2>&1 || FAILED_PACKAGES+=("$pkg"); done
