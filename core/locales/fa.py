@@ -395,6 +395,18 @@ FA = {
     "Scan Nearby Devices (explicit)": "اسکن دستگاههای اطراف (با درخواست صریح)",
     "Paired & Trusted Devices": "دستگاههای جفت شده و مورد اعتماد",
     "Bluetooth Diagnostics": "تشخیص بلوتوث",
+    "Unblock Bluetooth (soft block only)": "رفع مسدودیت بلوتوث (فقط مسدودیت نرمافزاری)",
+    "Bluetooth Readiness After Unblock": "آمادگی بلوتوث پس از رفع مسدودیت",
+    "READY": "آماده",
+    "MISSING DEPENDENCY": "وابستگی موجود نیست",
+    "UNAVAILABLE": "غیرقابل دسترس",
+    "REQUIRES PRIVILEGE": "نیاز به مجوز بالا",
+    "Cancelled; no radio state was changed.": "لغو شد؛ هیچ وضعیت رادیویی تغییر نکرد.",
+    "Sword never bypasses a hard block. Use the hardware switch or UEFI setting.":
+        "Sword هرگز مسدودیت سختافزاری را دور نمیزند. از کلید سختافزاری یا تنظیم UEFI استفاده کنید.",
+    "Bluetooth was unblocked. Rechecking readiness...": "مسدودیت بلوتوث رفع شد. وضعیت دوباره بررسی میشود...",
+    "Unblock Bluetooth now (requires root confirmation) and retry the scan?":
+        "اکنون مسدودیت بلوتوث رفع (نیاز به تأیید root) و اسکن دوباره تلاش شود؟",
     "Start a Bluetooth scan now? It is read-only and lasts a few seconds.":
         "اکنون اسکن بلوتوث آغاز شود؟ فقطخواندنی است و چند ثانیه طول میکشد.",
     "Reading Bluetooth adapter information...": "در حال خواندن اطلاعات آداپتور بلوتوث...",

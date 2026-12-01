@@ -165,5 +165,116 @@ class BluetoothMenuTests(SwordTestCase):
         view.assert_called_once()
 
 
+class SequenceRunner:
+    """Returns canned results in order; records every argv for assertions."""
+
+    def __init__(self, *results):
+        self.results = list(results)
+        self.calls = []
+
+    def __call__(self, argv, timeout=15, **kwargs):
+        self.calls.append(tuple(argv))
+        return self.results.pop(0) if self.results else ExecResult(-1, "", error="not-found")
+
+
+class BluetoothReadinessTests(unittest.TestCase):
+    SOFT = "0: hci0: Bluetooth\n\tSoft blocked: yes\n\tHard blocked: no\n"
+    HARD = "0: hci0: Bluetooth\n\tSoft blocked: no\n\tHard blocked: yes\n"
+    CLEAR = "0: hci0: Bluetooth\n\tSoft blocked: no\n\tHard blocked: no\n"
+
+    def test_parse_rfkill_records(self):
+        records = bt.parse_rfkill(self.SOFT + "1: hci1: Other\n\tSoft blocked: no\n\tHard blocked: yes\n")
+        self.assertEqual(len(records), 2)
+        self.assertEqual(records[0]["name"], "hci0: Bluetooth")
+        self.assertTrue(records[0]["soft"])
+        self.assertTrue(records[1]["hard"])
+
+    def test_blocker_state_soft_hard_none_and_missing_tool(self):
+        have_rfkill = available("rfkill")
+        self.assertEqual(bt.blocker_state(FakeRunner({("rfkill", "list", "bluetooth"): ok(self.SOFT)}),
+                                          which=have_rfkill).kind, bt.SOFT)
+        self.assertEqual(bt.blocker_state(FakeRunner({("rfkill", "list", "bluetooth"): ok(self.HARD)}),
+                                          which=have_rfkill).kind, bt.HARD)
+        self.assertEqual(bt.blocker_state(FakeRunner({("rfkill", "list", "bluetooth"): ok(self.CLEAR)}),
+                                          which=have_rfkill).kind, bt.NONE)
+        self.assertEqual(bt.blocker_state(which=available()).kind, bt.UNKNOWN)
+        self.assertTrue(bt.BlockState(bt.HARD).blocked)
+        self.assertFalse(bt.BlockState(bt.NONE).blocked)
+
+    def test_service_state_without_systemd_and_with_sysvinit(self):
+        self.assertEqual(bt.service_state(which=available())[0], bt.SKIP)
+        sysv = FakeRunner({("service", "bluetooth", "status"): ok("* bluetooth is running")})
+        status, detail = bt.service_state(sysv, which=available("service"))
+        self.assertEqual(status, bt.PASS)
+        self.assertIn("SysVinit", detail)
+        systemd = FakeRunner({("systemctl", "is-active", "bluetooth"): fail("inactive", code=3)})
+        self.assertEqual(bt.service_state(systemd, which=available("systemctl"))[0], bt.WARN)
+
+    def test_scan_is_prevented_by_soft_and_hard_blocks(self):
+        which = available("bluetoothctl", "rfkill")
+        for text in (self.SOFT, self.HARD):
+            runner = FakeRunner({
+                ("rfkill", "list", "bluetooth"): ok(text),
+                ("bluetoothctl", "scan", "on"): ok("Device AA:BB:CC:DD:EE:01 Phone\n"),
+                ("bluetoothctl", "scan", "off"): ok("off"),
+            })
+            result = bt.scan(runner=runner, which=which)
+            self.assertEqual(result.devices, [])
+            self.assertTrue(result.warnings)
+            self.assertNotIn(("bluetoothctl", "scan", "on"), runner.calls)
+
+    def test_diagnostics_covers_non_systemd_and_block_states(self):
+        runner = FakeRunner({
+            ("service", "bluetooth", "status"): ok("* bluetooth is running"),
+            ("rfkill", "list", "bluetooth"): ok(self.SOFT),
+        })
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "class", "bluetooth", "hci0"))
+            checks = bt.diagnostics(runner=runner, which=available("bluetoothctl", "bluetoothd", "service", "rfkill"),
+                                    sysfs_root=root)
+        states = {c.key: c.status for c in checks}
+        self.assertEqual(states["service"], bt.PASS)
+        self.assertEqual(states["rfkill"], bt.WARN)
+        self.assertIn("Bluetooth > Unblock", [c.advice for c in checks if c.key == "rfkill"][0])
+        snapshot = bt.readiness(runner=runner, which=available("bluetoothctl", "bluetoothd", "service", "rfkill"),
+                                sysfs_root=root)
+        self.assertEqual(snapshot["block"].kind, bt.SOFT)
+        self.assertEqual(snapshot["service"][0], bt.PASS)
+
+
+class BluetoothUnblockTests(SwordTestCase):
+    def test_hard_block_is_never_unblocked(self):
+        runner = FakeRunner({("rfkill", "list", "bluetooth"): ok("0: hci0: Bluetooth\n\tHard blocked: yes\n")})
+        with mock.patch("modules.wireless.bluetooth_menu.privilege.confirm_elevation") as confirm, \
+             self.scripted_input(""):
+            result = bluetooth_menu.unblock_view(runner, which=available("rfkill"))
+        self.assertFalse(result)
+        confirm.assert_not_called()
+        self.assertIn("hard-blocked", self.output())
+
+    def test_soft_block_uses_confirmed_privilege_and_rechecks(self):
+        runner = SequenceRunner(ok("0: hci0: Bluetooth\n\tSoft blocked: yes\n"),
+                                ok("0: hci0: Bluetooth\n\tSoft blocked: no\n"))
+        with mock.patch("modules.wireless.bluetooth_menu.privilege.confirm_elevation", return_value=True) as confirm, \
+             mock.patch("modules.wireless.bluetooth_menu.privilege.run_privileged", return_value=ok("unblocked")) as run, \
+             mock.patch("modules.wireless.bluetooth_menu.bt.diagnostics", return_value=[]), \
+             self.scripted_input(""):
+            result = bluetooth_menu.unblock_view(runner, which=available("rfkill"))
+        self.assertTrue(result)
+        confirm.assert_called_once()
+        self.assertEqual(run.call_args[0][0], ["rfkill", "unblock", "bluetooth"])
+        self.assertEqual(runner.calls[1], ("rfkill", "list", "bluetooth"))
+
+    def test_missing_dependency_is_reported_not_fatal(self):
+        item = {"status": "MISSING DEPENDENCY", "key": "bluetoothctl",
+                "detail": "BlueZ utility", "hint": "sudo apt install bluez"}
+        with mock.patch("modules.wireless.bluetooth_menu.dependencies.status", return_value=item), \
+             mock.patch("modules.wireless.bluetooth_menu.bt.adapter_info", return_value=[]), \
+             self.scripted_input(""):
+            bluetooth_menu.adapter_view()
+        self.assertIn("MISSING DEPENDENCY", self.output())
+        self.assertIn("sudo apt install bluez", self.output())
+
+
 if __name__ == "__main__":
     unittest.main()

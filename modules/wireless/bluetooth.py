@@ -238,17 +238,28 @@ def paired_devices(adapter: str = "", runner=None, which=None, timeout=None) -> 
     return devices
 
 
-def scan(timeout: float = SCAN_TIMEOUT, runner=None, which=None) -> ScanResult:
+def scan(timeout: float = SCAN_TIMEOUT, runner=None, which=None, check_block: bool = True) -> ScanResult:
     """Explicitly scan for nearby devices for at most *timeout* seconds, then stop.
 
     A timeout is a normal way to end a scan: ``bluetoothctl`` is killed by the executor
-    and the discovered `Device` lines are kept. `scan off` is always attempted.
+    and the discovered `Device` lines are kept. `scan off` is always attempted after a
+    started scan. A hard or soft rfkill block prevents a useless scan: the user must
+    resolve it explicitly (unblocking is offered for soft blocks only).
     """
     which = which or executor.find_executable
     result = ScanResult()
     if which("bluetoothctl") is None:
         result.warnings.append("bluetoothctl is not installed; cannot scan.")
         return result
+    if check_block:
+        block = blocker_state(runner, timeout, which)
+        if block.kind == HARD:
+            result.warnings.append("Bluetooth is hard-blocked; no scan was started. " + block.details)
+            return result
+        if block.kind == SOFT:
+            result.warnings.append("Bluetooth is soft-blocked; no scan was started. "
+                                   "Use Bluetooth > Unblock Bluetooth after confirming.")
+            return result
     discovery = _run(["bluetoothctl", "scan", "on"], runner, timeout)
     if discovery.timed_out:
         result.timed_out = True
@@ -264,22 +275,107 @@ def scan(timeout: float = SCAN_TIMEOUT, runner=None, which=None) -> ScanResult:
     return result
 
 
-def rfkill_state(runner=None, timeout=None) -> Optional[List[str]]:
-    """Blocked adapter descriptions from `rfkill list bluetooth`, or None if unknown."""
+@dataclass(frozen=True)
+class BlockState:
+    """Parsed rfkill state. SOFT can be unblocked by the user; HARD never can."""
+    kind: str  # NONE | SOFT | HARD | UNKNOWN
+    details: str = ""
+
+    @property
+    def blocked(self) -> bool:
+        return self.kind in (SOFT, HARD)
+
+
+NONE, SOFT, HARD, UNKNOWN = "NONE", "SOFT", "HARD", "UNKNOWN"
+
+
+def parse_rfkill(text: str) -> List[dict]:
+    """Parse `rfkill list bluetooth` into {index, name, soft, hard} records."""
+    devices: List[dict] = []
+    current: Optional[dict] = None
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        header = re.match(r"^(\d+):\s*(.*?)\s*$", line)
+        if header:
+            current = {"index": header.group(1), "name": header.group(2).strip(), "soft": None, "hard": None}
+            devices.append(current)
+            continue
+        if current is None:
+            continue
+        match = re.match(r"^(soft|hard)\s+blocked:\s*(yes|no)", line, re.I)
+        if match:
+            current[match.group(1).lower()] = match.group(2).lower() == "yes"
+    return devices
+
+
+def blocker_state(runner=None, timeout=None, which=None) -> BlockState:
+    """SOFT/HARD/NONE/UNKNOWN from rfkill. Missing rfkill is UNKNOWN (never fatal)."""
+    which = which or executor.find_executable
+    if which("rfkill") is None:
+        return BlockState(UNKNOWN, "rfkill is not installed; block state cannot be checked.")
     result = _run(["rfkill", "list", "bluetooth"], runner, timeout or DEFAULT_TIMEOUT)
     if not result.ok or not result.output.strip():
+        return BlockState(UNKNOWN, (result.output.strip() or result.error or "rfkill returned no data")[:200])
+    devices = parse_rfkill(result.output)
+    if not devices:
+        return BlockState(UNKNOWN, "rfkill reported no Bluetooth devices.")
+    hard = [d for d in devices if d["hard"] is True]
+    soft = [d for d in devices if d["soft"] is True]
+    label = lambda items: ", ".join(f"{d['index']}: {d['name']}" for d in items)  # noqa: E731 - tiny local formatter
+    if hard:
+        return BlockState(HARD, f"Hard-blocked: {label(hard)}. A hardware switch or UEFI setting must be changed.")
+    if soft:
+        return BlockState(SOFT, f"Soft-blocked: {label(soft)}.")
+    return BlockState(NONE, "No adapter is reported as blocked.")
+
+
+def rfkill_state(runner=None, timeout=None) -> Optional[List[str]]:
+    """Backward-compatible list of blocked adapter descriptions (None = unknown)."""
+    state = blocker_state(runner, timeout)
+    if state.kind == UNKNOWN:
         return None
-    blocked = []
-    current = ""
-    for line in result.output.splitlines():
-        stripped = line.strip()
-        if stripped and not stripped[0].isspace() and stripped.endswith(":"):
-            current = stripped.rstrip(":")
-        if "soft blocked:" in stripped.lower() and "yes" in stripped.lower():
-            blocked.append(f"{current}: soft-blocked")
-        if "hard blocked:" in stripped.lower() and "yes" in stripped.lower():
-            blocked.append(f"{current}: hard-blocked")
-    return blocked
+    if state.kind == NONE:
+        return []
+    return [state.details]
+
+
+def service_state(runner=None, which=None, timeout=None) -> tuple:
+    """(status, detail) from systemd, SysVinit, OpenRC or runit; never assumes systemctl."""
+    which = which or executor.find_executable
+    candidates = (
+        ("systemd", "systemctl", ["systemctl", "is-active", "bluetooth"]),
+        ("SysVinit", "service", ["service", "bluetooth", "status"]),
+        ("OpenRC", "rc-service", ["rc-service", "bluetooth", "status"]),
+        ("runit", "sv", ["sv", "status", "bluetooth"]),
+    )
+    tried = []
+    for name, binary, argv in candidates:
+        if which(binary) is None:
+            continue
+        result = _run(argv, runner, timeout or DEFAULT_TIMEOUT)
+        output = result.output.strip().lower()
+        active = result.ok and (output == "active" or output.startswith("* status: run") or "is running" in output)
+        if active:
+            return PASS, f"bluetoothd is active ({name})."
+        if result.error == "not-found" or "unrecognized service" in output or "does not exist" in output:
+            tried.append(f"{name}: service not found")
+            continue
+        if name == "systemd" and (output in ("inactive", "failed") or result.returncode != 0):
+            return WARN, f"bluetoothd is not active (systemd: {output or 'unknown'})."
+        tried.append(f"{name}: {output.splitlines()[0] if output else 'status unavailable'}")
+    if tried:
+        return UNAVAILABLE, "Service state could not be confirmed (" + "; ".join(tried) + ")."
+    return SKIP, "No supported service manager (systemctl/service/rc-service/sv) is available; state not checked."
+
+
+def readiness(runner=None, which=None, sysfs_root: str = "/sys", timeout=None) -> dict:
+    """Combined readiness snapshot used by the menu before scanning/unblocking."""
+    checks = diagnostics(runner=runner, which=which, sysfs_root=sysfs_root, timeout=timeout)
+    block = blocker_state(runner, timeout, which)
+    service, detail = service_state(runner, which, timeout)
+    return {"checks": checks, "block": block, "service": (service, detail)}
 
 
 def diagnostics(runner=None, which=None, sysfs_root: str = "/sys", timeout=None) -> List[Check]:
@@ -307,37 +403,29 @@ def diagnostics(runner=None, which=None, sysfs_root: str = "/sys", timeout=None)
         checks.append(Check("bluez", "BlueZ stack", FAIL, "BlueZ is not installed.",
                             "Install bluez with your package manager (see the Linux installation docs)."))
 
-    if which("systemctl"):
-        state = _run(["systemctl", "is-active", "bluetooth"], runner, timeout)
-        active = state.output.strip().lower()
-        if state.ok and active == "active":
-            checks.append(Check("service", "bluetoothd service", PASS, "The bluetoothd service is active."))
-        elif state.error == "not-found":
-            checks.append(Check("service", "bluetoothd service", UNAVAILABLE, "systemctl is unavailable."))
-        elif active == "inactive" or active == "failed" or state.returncode != 0:
-            checks.append(Check("service", "bluetoothd service", WARN,
-                                f"bluetoothd is not active ({active or 'unknown'}).",
-                                "Start it with: sudo systemctl start bluetooth (not done by Sword)."))
-        else:
-            checks.append(Check("service", "bluetoothd service", UNAVAILABLE,
-                                f"Service state could not be determined: {active or 'no output'}."))
-    else:
-        checks.append(Check("service", "bluetoothd service", SKIP, "No systemctl: service state not checked."))
+    service_status, detail = service_state(runner, which, timeout)
+    advice = "" if service_status == PASS else (
+        "Start the Bluetooth daemon with your service manager (not done by Sword); "
+        "for systemd: sudo systemctl start bluetooth, for SysVinit: sudo service bluetooth start."
+    )
+    checks.append(Check("service", "bluetoothd service", service_status, detail, advice))
 
     ctl = which("bluetoothctl")
     checks.append(Check("bluetoothctl", "bluetoothctl utility", PASS, f"Found at {ctl}.") if ctl else
                   Check("bluetoothctl", "bluetoothctl utility", FAIL, "bluetoothctl is not installed.",
                         "Install the bluez package (bluez-utils on some distributions)."))
 
-    blocked = rfkill_state(runner, timeout)
-    if blocked:
-        checks.append(Check("rfkill", "Blocked adapters", WARN, "; ".join(blocked) + ".",
-                            "Unblock with: sudo rfkill unblock bluetooth (not done by Sword)."))
-    elif blocked == []:
-        checks.append(Check("rfkill", "Blocked adapters", PASS, "No adapter is reported as blocked."))
+    block = blocker_state(runner, timeout, which)
+    if block.kind == SOFT:
+        checks.append(Check("rfkill", "Blocked adapters", WARN, block.details,
+                            "Use Bluetooth > Unblock Bluetooth (explicit confirmation required)."))
+    elif block.kind == HARD:
+        checks.append(Check("rfkill", "Blocked adapters", WARN, block.details,
+                            "Sword never bypasses a hard block; use the hardware switch or UEFI setting."))
+    elif block.kind == NONE:
+        checks.append(Check("rfkill", "Blocked adapters", PASS, block.details))
     else:
-        checks.append(Check("rfkill", "Blocked adapters", UNAVAILABLE,
-                            "rfkill is unavailable, so blocked state could not be checked."))
+        checks.append(Check("rfkill", "Blocked adapters", UNAVAILABLE, block.details))
     return checks
 
 

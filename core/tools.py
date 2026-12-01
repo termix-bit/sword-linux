@@ -86,8 +86,11 @@ TOOLS: tuple = (
              _pk("kismet", "kismet", "kismet"), auto_install=False, root_note="Capture helpers need special privileges",
              manual="See https://www.kismetwireless.net/docs/readme/installing/"),
     ToolSpec("bluetoothctl", ("bluetoothctl",), "BlueZ Bluetooth inspection (read-only)", ("wireless",), "optional",
-             _pk("bluez", "bluez", "bluez-utils", "bluez"), auto_install=False,
+             _pk("bluez", "bluez", "bluez-utils", "bluez"),
              manual="Install bluez (bluez-utils on Arch/Fedora); no service changes are made by Sword"),
+    ToolSpec("rfkill", ("rfkill",), "Read radio block state (Bluetooth / Wi-Fi; no root to read)", ("wireless",),
+             "recommended", _pk("util-linux", "util-linux", "util-linux", "util-linux"),
+             manual="Usually part of util-linux; unblocking (never automatic) needs root"),
     ToolSpec("systemctl", ("systemctl",), "systemd service inspection", ("system",), "optional", {}, auto_install=False,
              manual="Part of systemd; not available on non-systemd systems"),
     ToolSpec("sudo", ("sudo",), "Per-command privilege elevation", ("network", "wireless"), "optional", {},
@@ -195,9 +198,16 @@ def _cli(argv: Sequence[str]) -> int:
         manager = argv[1] if len(argv) > 1 else "apt"
         width = max(len(spec.key) for spec in TOOLS)
         for item in all_status(manager):
-            mark = "ok     " if item.available else ("MISSING" if item.group == "recommended" else "absent ")
+            if item.available:
+                mark = "READY"
+            elif item.group == "recommended" and get_spec(item.key).root_note:
+                mark = "REQUIRES PRIVILEGE"
+            elif item.group == "recommended":
+                mark = "MISSING DEPENDENCY"
+            else:
+                mark = "UNAVAILABLE"
             where = item.path or item.hint
-            print(f"  [{mark}] {item.key:<{width}}  ({item.group:<11}) {where}")
+            print(f"  [{mark:<18}] {item.key:<{width}}  ({item.group:<11}) {where}")
         return 0
     print("usage: python3 -m core.tools packages <manager> <group> | check [manager]", file=sys.stderr)
     return 2
