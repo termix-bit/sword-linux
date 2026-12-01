@@ -122,6 +122,7 @@ class TermuxWifiBackend(WifiBackend):
         ip = str(info.get("ip") or info.get("IP") or "")
         ssid = str(info.get("SSID") or info.get("ssid") or "")
         bssid = str(info.get("BSSID") or info.get("bssid") or "")
-        if ip in ("0.0.0.0", "Unknown"):
+        # B104 false positive: comparing the reported IP, never binding a socket.
+        if ip in ("0.0.0.0", "Unknown"):  # nosec B104
             ip = ""
         return WifiConnection(ssid=ssid, bssid=bssid, ip=ip, source=self.name)

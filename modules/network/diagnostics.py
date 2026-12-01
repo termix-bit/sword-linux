@@ -51,7 +51,9 @@ class Route:
 
     @property
     def is_default(self) -> bool:
-        return self.destination == "0.0.0.0" and self.mask == "0.0.0.0" and bool(self.flags & 0x1)
+        # B104 false positive: comparing parsed /proc/net/route fields, never binding a socket.
+        return (self.destination == "0.0.0.0" and self.mask == "0.0.0.0"  # nosec B104
+                and bool(self.flags & 0x1))
 
 
 # ---------------------------------------------------------------- data sources

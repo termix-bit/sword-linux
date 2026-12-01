@@ -49,7 +49,8 @@ class TermuxPlatform(Platform):
         if not isinstance(info, dict) or "error" in info:
             raise NetworkInfoUnavailable(f"Error: {info.get('error')}" if isinstance(info, dict) else "Invalid response from Termux API.")
         ip = info.get("ip") or info.get("IP") or ""
-        if not ip or ip in ("0.0.0.0", "Unknown"):
+        # B104 false positive: comparing the reported IP, never binding a socket.
+        if not ip or ip in ("0.0.0.0", "Unknown"):  # nosec B104
             raise NetworkInfoUnavailable("Not connected to Wi-Fi.")
         return NetworkInfo(ipv4=str(ip), ssid=str(info.get("ssid") or info.get("SSID") or ""), source="termux-wifi-connectioninfo")
 

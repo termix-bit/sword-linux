@@ -29,7 +29,8 @@ class Socket:
     @property
     def exposed(self) -> bool:
         """Listening on all interfaces (not just loopback)."""
-        return self.state == "LISTEN" and self.local in ("0.0.0.0", "::")
+        # B104 false positive: comparing parsed addresses, never binding a socket.
+        return self.state == "LISTEN" and self.local in ("0.0.0.0", "::")  # nosec B104
 
 
 @dataclass(frozen=True)
