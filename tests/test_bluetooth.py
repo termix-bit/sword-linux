@@ -239,7 +239,7 @@ class BluetoothReadinessTests(unittest.TestCase):
         snapshot = bt.readiness(runner=runner, which=available("bluetoothctl", "bluetoothd", "service", "rfkill"),
                                 sysfs_root=root)
         self.assertEqual(snapshot["block"].kind, bt.SOFT)
-        self.assertEqual(snapshot["service"][0], bt.PASS)
+        self.assertEqual(snapshot["service"]["status"], bt.PASS)
 
 
 class BluetoothUnblockTests(SwordTestCase):
@@ -267,13 +267,84 @@ class BluetoothUnblockTests(SwordTestCase):
 
     def test_missing_dependency_is_reported_not_fatal(self):
         item = {"status": "MISSING DEPENDENCY", "key": "bluetoothctl",
-                "detail": "BlueZ utility", "hint": "sudo apt install bluez"}
+                "reason": "BlueZ utility", "hint": "sudo apt install bluez"}
         with mock.patch("modules.wireless.bluetooth_menu.dependencies.status", return_value=item), \
              mock.patch("modules.wireless.bluetooth_menu.bt.adapter_info", return_value=[]), \
              self.scripted_input(""):
             bluetooth_menu.adapter_view()
         self.assertIn("MISSING DEPENDENCY", self.output())
         self.assertIn("sudo apt install bluez", self.output())
+
+
+class BluetoothServiceTests(unittest.TestCase):
+    def test_init_detection_prefers_systemd_and_supports_antiX(self):
+        with mock.patch("modules.wireless.bluetooth.executor.find_executable",
+                        side_effect=lambda n: f"/usr/bin/{n}" if n in ("systemctl", "sv", "service") else None):
+            self.assertEqual(bt.detect_init().name, "systemd")
+        with mock.patch("modules.wireless.bluetooth.executor.find_executable",
+                        side_effect=lambda n: f"/usr/bin/{n}" if n in ("sv", "service") else None):
+            self.assertEqual(bt.detect_init().name, "runit")
+        with mock.patch("modules.wireless.bluetooth.executor.find_executable",
+                        side_effect=lambda n: f"/usr/bin/{n}" if n == "service" else None):
+            self.assertEqual(bt.detect_init().name, "SysVinit")
+        with mock.patch("modules.wireless.bluetooth.executor.find_executable", return_value=None):
+            self.assertIsNone(bt.detect_init())
+
+    def test_service_status_uses_detected_manager_and_reports_enabled(self):
+        runner = FakeRunner({
+            ("service", "bluetooth", "status"): ok(" * bluetooth is running"),
+            ("test", "-e", "/etc/rc2.d/S01bluetooth"): ok(""),
+        })
+        init = bt.detect_init(lambda n: "/usr/bin/service" if n == "service" else None)
+        state = bt.service_status(runner, which=lambda n: "/usr/bin/service" if n == "service" else None, init=init)
+        self.assertEqual(state["manager"], "SysVinit")
+        self.assertEqual(state["status"], bt.PASS)
+        self.assertEqual(state["enabled"], "yes")
+
+    def test_service_action_refuses_without_adapter_or_without_permission(self):
+        with mock.patch("modules.wireless.bluetooth.adapters", return_value=[]), \
+             mock.patch("modules.wireless.bluetooth.privilege.confirm_elevation", return_value=True) as confirm:
+            result = bt.service_action("start", sysfs_root="/fake")
+        self.assertEqual(result["status"], bt.UNAVAILABLE)
+        confirm.assert_not_called()
+        with mock.patch("modules.wireless.bluetooth.adapters", return_value=["hci0"]), \
+             mock.patch("modules.wireless.bluetooth.executor.find_executable",
+                        side_effect=lambda n: f"/usr/bin/{n}" if n in ("systemctl", "bluetoothd") else None), \
+             mock.patch("modules.wireless.bluetooth.privilege.confirm_elevation", return_value=False), \
+             mock.patch("modules.wireless.bluetooth.privilege.run_privileged") as run, \
+             mock.patch("modules.wireless.bluetooth.service_status", return_value={"status": bt.SKIP,
+                        "detail": "not checked", "manager": "systemd", "enabled": "unknown"}):
+            result = bt.service_action("start", sysfs_root="/fake")
+        self.assertEqual(result["status"], bt.SKIP)
+        run.assert_not_called()
+
+    def test_service_action_starts_through_systemd_and_sysvinit(self):
+        for binary, expected in (("systemctl", ["systemctl", "start", "bluetooth"]),
+                                 ("service", ["service", "bluetooth", "start"])):
+            with mock.patch("modules.wireless.bluetooth.adapters", return_value=["hci0"]), \
+                 mock.patch("modules.wireless.bluetooth.executor.find_executable",
+                            side_effect=lambda n, b=binary: f"/usr/bin/{n}" if n in (b, "bluetoothd") else None), \
+                 mock.patch("modules.wireless.bluetooth.privilege.confirm_elevation", return_value=True), \
+                 mock.patch("modules.wireless.bluetooth.privilege.run_privileged", return_value=ok("")) as run, \
+                 mock.patch("modules.wireless.bluetooth.service_status", return_value={"status": bt.PASS,
+                            "detail": "active", "manager": binary, "enabled": "yes"}):
+                result = bt.service_action("start", sysfs_root="/fake")
+            self.assertTrue(result["ok"])
+            self.assertEqual(run.call_args[0][0], expected)
+
+    def test_enable_uses_persistent_command_and_explicit_confirmation(self):
+        with mock.patch("modules.wireless.bluetooth.adapters", return_value=["hci0"]), \
+             mock.patch("modules.wireless.bluetooth.executor.find_executable",
+                        side_effect=lambda n: f"/usr/bin/{n}" if n in ("systemctl", "bluetoothd") else None), \
+             mock.patch("modules.wireless.bluetooth.privilege.confirm_elevation", return_value=True) as confirm, \
+             mock.patch("modules.wireless.bluetooth.privilege.run_privileged", return_value=ok("")) as run, \
+             mock.patch("modules.wireless.bluetooth.service_status", return_value={"status": bt.PASS,
+                        "detail": "active", "manager": "systemd", "enabled": "yes"}):
+            result = bt.service_action("enable", sysfs_root="/fake")
+        self.assertTrue(result["ok"])
+        self.assertIn("persistent", confirm.call_args[0][1])
+        self.assertEqual(run.call_args[0][0], ["systemctl", "enable", "bluetooth"])
+
 
 
 if __name__ == "__main__":

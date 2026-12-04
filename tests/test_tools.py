@@ -18,8 +18,9 @@ class ToolRegistryTests(SwordTestCase):
             if t.auto_install is False:
                 self.assertTrue(t.manual or t.packages, t.key)
 
-    def test_side_effect_tools_are_never_auto_installed(self):
-        for key in ("nmcli", "kismet", "rustscan", "sudo", "maigret"):
+    def test_support_tools_are_never_auto_installed(self):
+        # Toolbox utilities are installed by default; only init/sudo support tools are not.
+        for key in ("systemctl", "sudo", "service", "sv", "rc-service"):
             self.assertFalse(tools.get_spec(key).auto_install)
             for manager in ("apt", "dnf", "pacman"):
                 for group in ("recommended", "optional"):

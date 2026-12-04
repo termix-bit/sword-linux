@@ -8,6 +8,7 @@ and fails if the device is not rooted (the original behaviour).
 from __future__ import annotations
 
 import shlex
+import sys
 from typing import Optional, Sequence
 
 from core import executor
@@ -67,3 +68,35 @@ def run_privileged(
             error="auth",
         )
     return result
+
+
+def _cli(argv) -> int:
+    """CLI used by the installer so every elevated command goes through one policy point.
+
+    Usage: python3 -m core.privilege run [--yes] [--] COMMAND [ARGS...]
+    """
+    import json
+
+    if len(argv) < 2 or argv[0] != "run":
+        print("usage: python3 -m core.privilege run [--yes] [--] COMMAND [ARGS...]", file=sys.stderr)
+        return 2
+    rest = list(argv[1:])
+    assume_yes = "--yes" in rest
+    rest = [item for item in rest if item != "--yes"]
+    if rest and rest[0] == "--":
+        rest.pop(0)
+    if not rest:
+        print("No command was given.", file=sys.stderr)
+        return 2
+    if not assume_yes and not confirm_elevation(rest, "Sword needs root for this one command."):
+        return 130
+    result = run_privileged(rest, authenticate=not assume_yes)
+    if result.output:
+        print(result.output)
+    if result.error:
+        print(json.dumps({"ok": False, "error": result.error}), file=sys.stderr)
+    return 0 if result.ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(_cli(sys.argv[1:]))

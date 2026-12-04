@@ -1,4 +1,4 @@
-"""Dependency map tests: distro/package-manager detection, status and install hints."""
+"""Dependency inventory tests: mapping, statuses, architecture and install planning."""
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -9,26 +9,39 @@ from core.platform_manager import DistroInfo, PackageManager
 
 
 class DependencyTests(unittest.TestCase):
-    def test_debian_family_including_antix_maps_to_apt(self):
+    def test_antix_is_debian_family_and_maps_to_apt(self):
         from core.platform_manager import detect_package_manager
 
         antix = DistroInfo(id="antix", id_like=("debian",), name="antiX", family="debian")
-        which = lambda name: "/usr/bin/apt-get" if name == "apt-get" else None
-        pm = detect_package_manager(antix, which)
+        pm = detect_package_manager(antix, lambda name: "/usr/bin/apt-get" if name == "apt-get" else None)
         self.assertEqual((pm.name, pm.binary), ("apt", "apt-get"))
 
-    def test_detect_uses_registry_and_survives_unknown_distro(self):
+    def test_detect_and_architecture(self):
         with mock.patch("core.dependencies.detect_distro", return_value=DistroInfo(id="antix", family="debian")), \
              mock.patch("core.dependencies.detect_package_manager", return_value=PackageManager("apt", "apt-get")):
             self.assertEqual(dep.detect()["manager"], "apt")
         with mock.patch("core.dependencies.detect_distro", return_value=DistroInfo()), \
              mock.patch("core.dependencies.detect_package_manager", return_value=None):
             self.assertEqual(dep.detect()["manager"], "")
-        self.assertEqual(dep.detect("dnf")["manager"], "dnf")
+        with mock.patch("core.dependencies.platform.machine", return_value="aarch64"):
+            self.assertEqual(dep.machine_arch(), "aarch64")
+        with mock.patch("core.dependencies.platform.machine", return_value="arm64"):
+            self.assertEqual(dep.machine_arch(), "aarch64")
+
+    def test_all_modules_have_complete_inventory(self):
+        for module, keys in dep.SYSTEM_DEPENDENCIES.items():
+            self.assertTrue(keys, module)
+            for key in keys:
+                spec = dep.tools.get_spec(key)
+                self.assertTrue(spec.binaries, key)
+                self.assertTrue(spec.source, key)
+                self.assertIn(spec.group, ("recommended", "optional"))
+        for spec in dep.tools.TOOLS:
+            self.assertTrue(spec.source in ("repository", "official-release", "git", "venv", "system"))
+            self.assertTrue(spec.description and spec.modules)
 
     def test_package_groups_and_manual_fallbacks(self):
         self.assertIn("python3-venv", dep.packages("apt", "bootstrap"))
-        self.assertIn("git", dep.packages("dnf", "bootstrap"))
         self.assertEqual(dep.packages("apt", "bluetooth"), ["bluez", "util-linux"])
         self.assertIn("nmap", dep.packages("apt", "recommended"))
         self.assertIn("hping3", dep.packages("apt", "optional"))
@@ -37,31 +50,56 @@ class DependencyTests(unittest.TestCase):
             dep.packages("apt", "nonsense")
         self.assertIn("sudo apt install bluez util-linux", dep.MANUAL_INSTALL["bluetooth"]["apt"])
 
-    def test_status_vocabulary_and_missing_fallback(self):
+    def test_status_categories(self):
+        self.assertEqual(len(dep.STATUSES), 6)
         with mock.patch("core.dependencies.tools.is_available", return_value=True):
-            item = dep.status("nmap", "apt")
-            self.assertEqual(item["status"], dep.READY)
+            self.assertEqual(dep.status("nmap")["status"], dep.READY)
+            self.assertEqual(dep.status("kismet")["status"], dep.NOT_CONFIGURED)
         with mock.patch("core.dependencies.tools.is_available", return_value=False):
-            missing = dep.status("ping", "apt")
-            self.assertEqual(missing["status"], dep.MISSING)
-            self.assertEqual(missing["hint"], "sudo apt install iputils-ping")
-            # A recommended tool needing root is reported as requiring privilege, not missing.
-            self.assertEqual(dep.status("nmap", "apt")["status"], dep.PRIVILEGE)
-        self.assertEqual(len(dep.STATUSES), 4)
+            self.assertEqual(dep.status("ping")["status"], dep.MISSING)
+            self.assertEqual(dep.status("nmap")["status"], dep.PRIVILEGE)
+        with mock.patch("core.dependencies.tools.is_available", return_value=False), \
+             mock.patch("core.dependencies.machine_arch", return_value="riscv64"):
+            self.assertEqual(dep.status("rustscan")["status"], dep.UNSUPPORTED)
+        with mock.patch("core.dependencies.tools.is_available", return_value=True), \
+             mock.patch("core.dependencies.adapters", return_value=[]):
+            self.assertEqual(dep.status("bluetoothctl", hardware=True)["status"], dep.NO_HARDWARE)
 
-    def test_report_lists_missing_recommended(self):
+    def test_install_plan_groups_by_method_and_skips_installed(self):
+        with mock.patch("core.dependencies.tools.is_available", return_value=False):
+            plan = dep.install_plan("apt", "optional")
+        methods = {item["key"]: item["method"] for item in plan}
+        self.assertEqual(methods.get("maigret"), "venv")
+        self.assertEqual(methods.get("rustscan"), "official-release")
+        self.assertEqual(methods.get("sqlmap"), "git")
+        self.assertEqual(methods.get("exiftool"), "repository")
+        with mock.patch("core.dependencies.tools.is_available", return_value=True):
+            self.assertEqual(dep.install_plan("apt", "optional"), [])
+
+    def test_full_plan_is_the_default_toolbox(self):
+        with mock.patch("core.dependencies.tools.is_available", return_value=False):
+            plan = dep.install_plan("apt", "full")
+        keys = {item["key"] for item in plan}
+        for expected in ("hping3", "rustscan", "sqlmap", "ffuf", "whatweb", "maigret",
+                         "kismet", "exiftool", "bluetoothctl", "nmcli", "go", "cargo", "ruby"):
+            self.assertIn(expected, keys)
+        for support in ("systemctl", "sudo", "service", "sv", "rc-service"):
+            self.assertNotIn(support, keys)
+
+    def test_report_includes_every_dependency(self):
         with mock.patch("core.dependencies.tools.is_available", return_value=False), \
              mock.patch("core.dependencies.detect", return_value={"manager": "apt", "family": "debian"}):
             data = dep.report("apt")
-        self.assertIn("nmap", data["missing_recommended"])
+        self.assertEqual(len(data["tools"]), len(dep.tools.TOOLS))
+        self.assertIn("nmap", data["missing"])
         self.assertIn("rich", str(data["python"]))
-        self.assertTrue(all(item["status"] != dep.READY for item in data["tools"]))
+        self.assertIn("wireless (Bluetooth)", data["modules"])
 
-    def test_cli_is_machine_readable_and_safe(self):
+    def test_cli_is_machine_readable(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            self.assertEqual(dep._cli(["packages", "apt", "bluetooth"]), 0)
-        self.assertEqual(out.getvalue().split(), ["bluez", "util-linux"])
+            self.assertEqual(dep._cli(["plan", "apt", "optional"]), 0)
+        self.assertIn("|", out.getvalue())
         out = io.StringIO()
         with redirect_stdout(out), mock.patch("core.dependencies.detect", return_value={
                 "manager": "apt", "name": "Debian", "family": "debian"}):

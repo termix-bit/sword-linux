@@ -397,6 +397,19 @@ FA = {
     "Bluetooth Diagnostics": "تشخیص بلوتوث",
     "Unblock Bluetooth (soft block only)": "رفع مسدودیت بلوتوث (فقط مسدودیت نرمافزاری)",
     "Bluetooth Readiness After Unblock": "آمادگی بلوتوث پس از رفع مسدودیت",
+    "Bluetooth Service (start / enable)": "سرویس بلوتوث (آغاز / فعالسازی)",
+    "Bluetooth Service": "سرویس بلوتوث",
+    "BLUETOOTH SERVICE": "سرویس بلوتوث",
+    "Toolbox dependencies were repaired. Reports and settings were left untouched.":
+        "وابستگیهای جعبهابزار تعمیر شدند. گزارشها و تنظیمات دستنخورده ماندند.",
+    "Install and verify the new toolbox dependencies now?":
+        "اکنون وابستگیهای جدید جعبهابزار نصب و تأیید شوند؟",
+    "Dependency repair failed; re-run installers/install-linux.sh --repair manually.":
+        "تعمیر وابستگیها ناموفق بود؛ دستی installers/install-linux.sh --repair را اجرا کنید.",
+    "Start Bluetooth Service": "آغاز سرویس بلوتوث",
+    "Enable Bluetooth at Boot": "فعالسازی بلوتوث هنگام بوت",
+    "No Bluetooth adapter is present; service actions are not available (UNAVAILABLE).":
+        "هیچ آداپتور بلوتوثی موجود نیست؛ اقدامات سرویس در دسترس نیستند (غیرقابل دسترس).",
     "READY": "آماده",
     "MISSING DEPENDENCY": "وابستگی موجود نیست",
     "UNAVAILABLE": "غیرقابل دسترس",

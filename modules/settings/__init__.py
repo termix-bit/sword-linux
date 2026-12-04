@@ -30,6 +30,17 @@ def update_sword():
         if ui.confirm("Pull the update now (fast-forward only)?", default=True):
             ok, message = updater.apply(SWORD_DIR)
             (print_success if ok else print_error)(message)
+            if ok and "dependencies changed" in message and ui.confirm("Install and verify the new toolbox dependencies now?"):
+                from core import executor
+                from pathlib import Path
+
+                script = str(Path(SWORD_DIR) / "installers" / "install-linux.sh")
+                result = executor.run(["bash", script, "--repair"], timeout=1800)
+                ui.show_output(result.output)
+                if result.ok:
+                    print_success("Toolbox dependencies were repaired. Reports and settings were left untouched.")
+                else:
+                    print_error("Dependency repair failed; re-run installers/install-linux.sh --repair manually.")
     elif status.state == "up-to-date":
         print_success("Sword is up to date!")
     else:

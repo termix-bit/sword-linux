@@ -67,17 +67,28 @@ def _requirements_hash(project_dir: Path) -> Optional[str]:
         return None
 
 
+def dependency_fingerprint(project_dir) -> str:
+    """Hash the dependency definitions so updates can detect toolbox changes."""
+    digest = hashlib.sha256()
+    for name in ("requirements.txt", "core/tools.py", "core/dependencies.py", "core/installer.py"):
+        try:
+            digest.update((project_dir / name).read_bytes())
+        except OSError:
+            pass
+    return digest.hexdigest()
+
+
 def apply(project_dir, runner: Callable = executor.run) -> tuple:
     """Fast-forward the checkout. Returns (success, message)."""
     project_dir = Path(project_dir)
     status = check(project_dir, runner, fetch=False)
     if status.state != "behind":
         return False, status.message
-    before = _requirements_hash(project_dir)
+    before = dependency_fingerprint(project_dir)
     pulled = _git(project_dir, ["pull", "--ff-only", "--quiet"], runner, 120)
     if not pulled.ok:
         return False, f"git pull failed: {(pulled.output.strip().splitlines() or ['unknown error'])[-1]}"
     message = "Sword was updated. Restart it to use the new version."
-    if _requirements_hash(project_dir) != before:
-        message += " requirements.txt changed: re-run the installer (or 'pip install -r requirements.txt' in the virtualenv)."
+    if dependency_fingerprint(project_dir) != before:
+        message += " Toolbox dependencies changed: run the installer with --repair to install new tools."
     return True, message

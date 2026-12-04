@@ -12,7 +12,8 @@ import re
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from core import executor
+from core import executor, privilege
+from core.dependencies import adapters
 from core.logger import get_logger
 
 PASS, FAIL, WARN, SKIP, UNAVAILABLE = "PASS", "FAIL", "WARN", "SKIP", "UNAVAILABLE"
@@ -341,41 +342,109 @@ def rfkill_state(runner=None, timeout=None) -> Optional[List[str]]:
     return [state.details]
 
 
-def service_state(runner=None, which=None, timeout=None) -> tuple:
-    """(status, detail) from systemd, SysVinit, OpenRC or runit; never assumes systemctl."""
+@dataclass(frozen=True)
+class InitManager:
+    name: str
+    binary: str
+    status: tuple
+    start: tuple
+    enabled: tuple
+    enable: tuple
+
+
+INIT_MANAGERS = (
+    InitManager("systemd", "systemctl", ("systemctl", "is-active", "bluetooth"),
+                ("systemctl", "start", "bluetooth"), ("systemctl", "is-enabled", "bluetooth"),
+                ("systemctl", "enable", "bluetooth")),
+    InitManager("runit", "sv", ("sv", "status", "bluetooth"), ("sv", "start", "bluetooth"),
+                ("test", "-e", "/var/service/bluetooth"),
+                ("ln", "-s", "/etc/sv/bluetooth", "/var/service/bluetooth")),
+    InitManager("OpenRC", "rc-service", ("rc-service", "bluetooth", "status"),
+                ("rc-service", "bluetooth", "start"), ("rc-update", "show", "bluetooth"),
+                ("rc-update", "add", "bluetooth", "default")),
+    InitManager("SysVinit", "service", ("service", "bluetooth", "status"),
+                ("service", "bluetooth", "start"), ("test", "-e", "/etc/rc2.d/S01bluetooth"),
+                ("update-rc.d", "bluetooth", "defaults")),
+)
+
+
+def detect_init(which=None) -> Optional[InitManager]:
+    """Pick the first available init manager; systemd is preferred on hybrid hosts."""
     which = which or executor.find_executable
-    candidates = (
-        ("systemd", "systemctl", ["systemctl", "is-active", "bluetooth"]),
-        ("SysVinit", "service", ["service", "bluetooth", "status"]),
-        ("OpenRC", "rc-service", ["rc-service", "bluetooth", "status"]),
-        ("runit", "sv", ["sv", "status", "bluetooth"]),
-    )
-    tried = []
-    for name, binary, argv in candidates:
-        if which(binary) is None:
-            continue
-        result = _run(argv, runner, timeout or DEFAULT_TIMEOUT)
-        output = result.output.strip().lower()
-        active = result.ok and (output == "active" or output.startswith("* status: run") or "is running" in output)
-        if active:
-            return PASS, f"bluetoothd is active ({name})."
-        if result.error == "not-found" or "unrecognized service" in output or "does not exist" in output:
-            tried.append(f"{name}: service not found")
-            continue
-        if name == "systemd" and (output in ("inactive", "failed") or result.returncode != 0):
-            return WARN, f"bluetoothd is not active (systemd: {output or 'unknown'})."
-        tried.append(f"{name}: {output.splitlines()[0] if output else 'status unavailable'}")
-    if tried:
-        return UNAVAILABLE, "Service state could not be confirmed (" + "; ".join(tried) + ")."
-    return SKIP, "No supported service manager (systemctl/service/rc-service/sv) is available; state not checked."
+    for manager in INIT_MANAGERS:
+        if which(manager.binary):
+            return manager
+    return None
+
+
+def service_status(runner=None, which=None, timeout=None, init=None) -> dict:
+    """Read-only status and boot-enable state across systemd/runit/OpenRC/SysVinit."""
+    which = which or executor.find_executable
+    init = init or detect_init(which)
+    if init is None:
+        return {"status": SKIP, "detail": "No supported service manager (systemctl/sv/rc-service/service) is available.",
+                "manager": "none", "enabled": "unknown"}
+    result = _run(list(init.status), runner, timeout or DEFAULT_TIMEOUT)
+    output = result.output.strip().lower()
+    first = output.splitlines()[0] if output else ""
+    active = result.ok and (output == "active" or "* status: run" in first or "is running" in output
+                            or "is running" in first or "running" in first)
+    status = PASS if active else WARN
+    detail = f"bluetoothd is {'active' if active else 'not running'} ({init.name})."
+    if not active and output:
+        detail += f" Manager said: {output.splitlines()[0][:120]}"
+    enabled = "unknown"
+    check = _run(list(init.enabled), runner, timeout or DEFAULT_TIMEOUT)
+    # is-enabled / test -e use exit status; rc-update show lists the service on success.
+    enabled = "yes" if check.ok else "no"
+    return {"status": status, "detail": detail, "manager": init.name, "enabled": enabled}
+
+
+def service_state(runner=None, which=None, timeout=None) -> tuple:
+    """Backward-compatible (status, detail) view of :func:`service_status`."""
+    result = service_status(runner, which, timeout)
+    return result["status"], result["detail"]
+
+
+def _privileged(argv, reason, timeout=None):
+    """Explain and run one elevated command through the central privilege helper."""
+    if not privilege.confirm_elevation(argv, reason):
+        return None
+    return privilege.run_privileged(argv, timeout=timeout or DEFAULT_TIMEOUT)
+
+
+def service_action(action: str, runner=None, which=None, timeout=None, init=None, sysfs_root: str = "/sys") -> dict:
+    """Start or enable bluetoothd via the detected init system (explicit confirmation only)."""
+    which = which or executor.find_executable
+    init = init or detect_init(which)
+    if init is None:
+        return {"ok": False, "status": UNAVAILABLE, "message": "No supported init system was detected."}
+    if not adapters(sysfs_root):
+        return {"ok": False, "status": UNAVAILABLE, "message": "No Bluetooth adapter is present."}
+    if which("bluetoothd") is None and not os.path.isfile("/usr/lib/bluetooth/bluetoothd"):
+        return {"ok": False, "status": FAIL, "message": "BlueZ bluetoothd is not installed."}
+    argv = list(init.start if action == "start" else init.enable)
+    reason = ("Start bluetoothd now using " + init.name + "; Sword runs only this one command as root."
+              if action == "start" else
+              "Enable Bluetooth at boot using " + init.name + "; this is a persistent system change.")
+    result = _privileged(argv, reason, timeout)
+    if result is None:
+        return {"ok": False, "status": SKIP, "message": "Cancelled by user."}
+    if not result.ok:
+        return {"ok": False, "status": WARN,
+                "message": f"{init.name} rejected the command: {result.output.strip() or result.error}"}
+    state = service_status(runner, which, timeout, init)
+    return {"ok": True, "status": state["status"], "manager": init.name,
+            "message": f"{action.title()} requested via {init.name}; status: {state['detail']}",
+            "enabled": state["enabled"]}
 
 
 def readiness(runner=None, which=None, sysfs_root: str = "/sys", timeout=None) -> dict:
     """Combined readiness snapshot used by the menu before scanning/unblocking."""
     checks = diagnostics(runner=runner, which=which, sysfs_root=sysfs_root, timeout=timeout)
     block = blocker_state(runner, timeout, which)
-    service, detail = service_state(runner, which, timeout)
-    return {"checks": checks, "block": block, "service": (service, detail)}
+    service = service_status(runner, which, timeout)
+    return {"checks": checks, "block": block, "service": service}
 
 
 def diagnostics(runner=None, which=None, sysfs_root: str = "/sys", timeout=None) -> List[Check]:
@@ -403,12 +472,12 @@ def diagnostics(runner=None, which=None, sysfs_root: str = "/sys", timeout=None)
         checks.append(Check("bluez", "BlueZ stack", FAIL, "BlueZ is not installed.",
                             "Install bluez with your package manager (see the Linux installation docs)."))
 
-    service_status, detail = service_state(runner, which, timeout)
-    advice = "" if service_status == PASS else (
-        "Start the Bluetooth daemon with your service manager (not done by Sword); "
-        "for systemd: sudo systemctl start bluetooth, for SysVinit: sudo service bluetooth start."
+    state = service_status(runner, which, timeout)
+    advice = "" if state["status"] == PASS else (
+        "Use Bluetooth > Start Bluetooth Service in the menu (explicit confirmation); "
+        f"detected manager: {state['manager']}, enabled at boot: {state['enabled']}."
     )
-    checks.append(Check("service", "bluetoothd service", service_status, detail, advice))
+    checks.append(Check("service", "bluetoothd service", state["status"], state["detail"], advice))
 
     ctl = which("bluetoothctl")
     checks.append(Check("bluetoothctl", "bluetoothctl utility", PASS, f"Found at {ctl}.") if ctl else

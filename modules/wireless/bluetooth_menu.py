@@ -24,7 +24,7 @@ def _dependency_notice(key):
     item = dependencies.status(key)
     if item["status"] == dependencies.READY:
         return
-    print_warning(f"{item['key']}: {item['status']} - {item['detail']}")
+    print_warning(f"{item['key']}: {item['status']} - {item['reason']}")
     print_info(f"Install it with: {item['hint']}")
 
 
@@ -160,6 +160,27 @@ def unblock_view(runner=None, which=None, sysfs_root: str = "/sys") -> bool:
     return not block_after.blocked
 
 
+def service_view(runner=None, which=None, sysfs_root: str = "/sys"):
+    state = bt.service_status(runner=runner, which=which)
+    ui.say(f"Service manager: {state['manager']} | status: {state['status']} | enabled at boot: {state['enabled']}",
+           style="note")
+    ui.say(state["detail"], style="note")
+    if not bt.adapters(sysfs_root):
+        ui.say("No Bluetooth adapter is present; service actions are not available (UNAVAILABLE).", style="note")
+        ui.pause()
+        return
+    options = {"1": "Start Bluetooth Service", "2": "Enable Bluetooth at Boot", "0": "Back"}
+    draw_menu("BLUETOOTH SERVICE", options, {k: "»" for k in options} | {"0": "◀"})
+    choice = ui.ask("➤ Choose: ").strip()
+    if choice in ("1", "2"):
+        action = "start" if choice == "1" else "enable"
+        result = bt.service_action(action, runner=runner, which=which, sysfs_root=sysfs_root)
+        (print_success if result["ok"] else print_warning)(result["message"])
+    elif choice != "0":
+        print_error("Invalid choice.")
+    ui.pause()
+
+
 def diagnostics_view(runner=None, which=None, sysfs_root: str = "/sys"):
     print_info("Running Bluetooth diagnostics (read-only)...")
     _dependency_notice("rfkill")
@@ -184,6 +205,7 @@ def bluetooth_menu(runner: Optional[Callable] = None, which: Optional[Callable] 
             "3": "Paired & Trusted Devices",
             "4": "Bluetooth Diagnostics",
             "5": "Unblock Bluetooth (soft block only)",
+            "6": "Bluetooth Service (start / enable)",
             "0": "Back",
         }
         draw_menu("BLUETOOTH", options, {k: "»" for k in options} | {"0": "◀"})
@@ -198,6 +220,8 @@ def bluetooth_menu(runner: Optional[Callable] = None, which: Optional[Callable] 
             diagnostics_view(runner, which)
         elif choice == "5":
             unblock_view(runner, which)
+        elif choice == "6":
+            service_view(runner, which)
         elif choice == "0":
             return
         else:

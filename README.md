@@ -25,12 +25,11 @@ It provides tools for network diagnostics, web security testing, OSINT, wireless
 
 ## Requirements
 
-- A supported Linux distribution
-- Python 3
-- Git
-- Required system utilities listed or checked by the installer
+- Debian/Ubuntu (including antiX and Devuan) with `apt`, Fedora with `dnf`, or Arch with `pacman`
+- Python 3.10+ with `venv` support; Git for cloning and update checks
+- External tools listed by `python3 -m core.dependencies check` (READY, MISSING AND INSTALLABLE, INSTALLED BUT NOT CONFIGURED, UNSUPPORTED ON THIS OS/ARCHITECTURE, UNAVAILABLE NO HARDWARE, UNAVAILABLE REQUIRES PRIVILEGE)
 
-Some modules require additional tools to be installed. Bluetooth functionality requires compatible hardware and BlueZ utilities such as `bluetoothctl`.
+The installer installs **every** advertised module tool by default, including `hping3`, `rustscan`, `sqlmap`, `ffuf`, `whatweb`, `maigret`, `kismet`, `exiftool`, BlueZ and `rfkill`. Repository packages come from the distribution; Maigret is pinned and installed into the virtualenv; SQLMap/WhatWeb are cloned from tagged official repositories; RustScan/FFUF come from pinned official releases with SHA-256 verification when published, falling back to Cargo/Go. Hardware readiness (Bluetooth adapter, monitor-mode Wi-Fi) is reported separately from software installation.
 
 ## Installation
 
@@ -44,10 +43,14 @@ cd sword-linux
 Run the installer:
 
 ```bash
-bash installers/install-linux.sh
+bash installers/install-linux.sh          # FULL toolbox: every supported module tool
+bash installers/install-linux.sh --repair # retry only missing/broken tools
+bash installers/install-linux.sh --check-only  # read-only dependency report
 ```
 
-The installer may ask for permission to install required system packages.
+The FULL install includes `hping3`, `rustscan`, `sqlmap`, `ffuf`, `whatweb`, `maigret`, `kismet`, `exiftool`, BlueZ and every other discovered dependency. Installation uses repository packages first, then official Git repositories, verified release binaries, the virtualenv, Go/Cargo, and finally documented manual instructions. The installer asks before privileged operations, routes them through Sword's central privilege helper, verifies each executable, is idempotent, and exits non-zero if a toolbox utility failed. `--minimal` installs only the core for constrained environments; `--with-optional` and `--with-bluetooth` remain accepted as no-op compatibility aliases. `--no-fetch` prints manual instructions instead of downloading.
+
+After a source update that changes dependency definitions, Settings → Update Sword offers to run `--repair`. Reports, configuration and user data are never modified by installation or repair.
 
 To skip system package installation and manage dependencies yourself:
 
@@ -84,6 +87,14 @@ Sword Linux is intended for authorized security testing, education, and system i
 Only use the tools against systems and networks you own or have explicit permission to test.
 
 Many features are read-only by default. Some tools may require additional privileges or external utilities. Review the behavior of each tool before using it.
+
+## Platform limitations
+
+- Bluetooth service inspection and start support systemd (`systemctl`), runit (`sv`, common on antiX), OpenRC (`rc-service`) and SysVinit (`service`). Enabling at boot is a persistent change and always requires explicit confirmation.
+- Kismet passive capture needs a monitor-mode capable adapter and `CAP_NET_ADMIN`/`CAP_NET_RAW` (or root); Sword never changes interface modes or enables services.
+- Wi-Fi scanning needs `nmcli` with NetworkManager or `iw`; monitor-mode support is only reported, never enabled.
+- Some commands (`hping3` raw packets, `nmap -O/-sS/-sU`) need privileges and are requested per command through sudo.
+- Bluetooth and Wi-Fi features cannot be verified on machines without the corresponding hardware; diagnostics report `UNAVAILABLE` instead of failing.
 
 ## Development and testing
 
